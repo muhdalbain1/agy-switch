@@ -4,6 +4,8 @@ import type { KeyringBackend, KeyringHealth, WindowsKeyringOptions } from '../ty
 
 const POWERSHELL_BIN = 'powershell.exe';
 const SAFE_WIN_NAME_RE = /^[A-Za-z0-9._:@+#/-]+$/;
+const HEALTH_PROBE_TARGET = 'agy-switch-health-probe';
+const HEALTH_PROBE_NOT_FOUND = 'HEALTH_PROBE_NOT_FOUND';
 
 const WIN_CRED_CSHARP = `
 using System;
@@ -178,24 +180,54 @@ if ($null -eq $failed) { Write-Output 'OK' } else { Write-Output "ERROR:$failed"
 
     async checkHealth(): Promise<KeyringHealth> {
       try {
-        const res = await runCommand(POWERSHELL_BIN, ['-NoProfile', '-NonInteractive', '-Command', 'Write-Output OK']);
-        if (res.code === 0 && res.stdout.includes('OK')) {
+        const script = wrapPowerShell(`
+$ptr = [IntPtr]::Zero
+if ([AgySwitchCredInterop]::CredRead('${HEALTH_PROBE_TARGET}', 1, 0, [ref]$ptr)) {
+  if ($ptr -ne [IntPtr]::Zero) {
+    [AgySwitchCredInterop]::CredFree($ptr)
+  }
+  Write-Output 'HEALTH_PROBE_UNEXPECTED_FOUND'
+} else {
+  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+  if ($err -eq 1168) {
+    Write-Output '${HEALTH_PROBE_NOT_FOUND}'
+  } else {
+    throw ('CredRead health probe failed with Win32 error ' + $err)
+  }
+}
+`);
+        const res = await execPs(script);
+        if (res.code !== 0) {
           return {
-            ok: true,
+            ok: false,
             backend: 'Windows Credential Manager (advapi32.dll)',
-            detail: 'PowerShell P/Invoke backend is available.',
+            detail: `Windows Credential Manager health probe failed (exit ${res.code}).`,
+          };
+        }
+        if (res.stdout.trim() !== HEALTH_PROBE_NOT_FOUND) {
+          return {
+            ok: false,
+            backend: 'Windows Credential Manager (advapi32.dll)',
+            detail: 'Unexpected response from Windows Credential Manager health probe.',
+          };
+        }
+        if (res.stderr.trim().length > 0) {
+          return {
+            ok: false,
+            backend: 'Windows Credential Manager (advapi32.dll)',
+            detail: 'Windows Credential Manager health probe wrote unexpected stderr output.',
           };
         }
         return {
-          ok: false,
+          ok: true,
           backend: 'Windows Credential Manager (advapi32.dll)',
-          detail: sanitizeDiagnosticText(res.stderr, `PowerShell exited with code ${res.code}.`),
+          detail: 'PowerShell P/Invoke interop and Windows Credential Manager probe succeeded.',
         };
-      } catch (err: unknown) {
+      } catch {
         return {
           ok: false,
           backend: 'Windows Credential Manager (advapi32.dll)',
-          detail: sanitizeDiagnosticText(err instanceof Error ? err.message : String(err), 'PowerShell check failed.'),
+          detail: 'Windows Credential Manager health probe failed.',
         };
       }
     },
