@@ -37,6 +37,7 @@ void describe('doctor', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome,
+        env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -66,6 +67,7 @@ void describe('doctor', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome,
+        env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -126,6 +128,7 @@ void describe('doctor', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome,
+        env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -172,6 +175,7 @@ void describe('doctor', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome,
+        env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -230,6 +234,7 @@ void describe('doctor', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome,
+        env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -292,6 +297,7 @@ void describe('doctor', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome,
+        env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });

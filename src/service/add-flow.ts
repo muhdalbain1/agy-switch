@@ -1,10 +1,10 @@
-import { ANTIGRAVITY_KEYRING_ACCOUNT, ANTIGRAVITY_KEYRING_SERVICE } from '../core/constants.ts';
 import { withFileLock } from '../core/fs-utils.ts';
 import { decodeCredentialOffline } from '../core/token-codec.ts';
 import { readAccountIndexSync, withActiveQuotaFloor, writeAccountIndexSync } from '../store/account-store.ts';
 import type {
   AccountQuotaSnapshot,
   AccountRecord,
+  ActiveSlotSnapshot,
   DecodedCredentialSummary,
   KeyringBackend,
   PreparedAddSession,
@@ -13,6 +13,13 @@ import type {
   SaveAccountResult,
   SwitchAccountOptions,
 } from '../types.ts';
+import { sessionChanged } from './account-error.ts';
+import {
+  captureActiveSlotSnapshot,
+  clearActiveSlots,
+  restoreActiveSlotSnapshot,
+  selectActiveFromSnapshot,
+} from './active-session.ts';
 import {
   buildCurrentStatus,
   assertExpectedSession,
@@ -26,6 +33,7 @@ import { persistPostClearFloorOrRestore, syncDriftedTokenToVault } from './switc
 export interface AddFlowContext {
   readonly keyring: KeyringBackend;
   readonly switchHome: string;
+  readonly markerPath: string;
   readonly vaultService: string;
   readonly lockPath: string;
   readonly verifyOutgoingSession: (account: AccountRecord | null, rawActive: string | null) => Promise<void>;
@@ -93,16 +101,24 @@ export function createAddFlowHandlers(ctx: AddFlowContext): {
           previousAccount = synced.account;
         }
         await ctx.verifyOutgoingSession(previousAccount, rawActive);
+        let previousSlotSnapshot: ActiveSlotSnapshot | undefined;
+        if (rawActive !== null) {
+          previousSlotSnapshot = await captureActiveSlotSnapshot(ctx.keyring, ctx.markerPath);
+          if (selectActiveFromSnapshot(previousSlotSnapshot).secret !== rawActive) {
+            throw sessionChanged();
+          }
+        }
         const preClearIndex = withActiveQuotaFloor(index, nowIso);
         writeAccountIndexSync(ctx.switchHome, preClearIndex);
 
-        if (rawActive !== null) {
-          await ctx.keyring.delete(ANTIGRAVITY_KEYRING_SERVICE, ANTIGRAVITY_KEYRING_ACCOUNT);
+        if (rawActive !== null && previousSlotSnapshot !== undefined) {
+          await clearActiveSlots(ctx.keyring, ctx.markerPath);
           await persistPostClearFloorOrRestore({
             keyring: ctx.keyring,
+            markerPath: ctx.markerPath,
             switchHome: ctx.switchHome,
             index: preClearIndex,
-            rawActive,
+            previousSnapshot: previousSlotSnapshot,
             preClearIso: nowIso,
             now: options.now,
           });
@@ -113,6 +129,7 @@ export function createAddFlowHandlers(ctx: AddFlowContext): {
           previousSummary: status.credential,
           previousAccount,
           autoSavedAccount,
+          ...(previousSlotSnapshot !== undefined ? { previousSlotSnapshot } : {}),
         };
       });
     },
@@ -154,7 +171,11 @@ export function createAddFlowHandlers(ctx: AddFlowContext): {
           }
           return true;
         }
-        await ctx.keyring.set(ANTIGRAVITY_KEYRING_SERVICE, ANTIGRAVITY_KEYRING_ACCOUNT, previousRawSecret);
+        await restoreActiveSlotSnapshot(
+          ctx.keyring,
+          ctx.markerPath,
+          prepared.previousSlotSnapshot ?? { unified: null, legacy: previousRawSecret, markerPresent: false },
+        );
         const index = readAccountIndexSync(ctx.switchHome);
         writeAccountIndexSync(ctx.switchHome, withActiveQuotaFloor(index, new Date().toISOString()));
         return true;

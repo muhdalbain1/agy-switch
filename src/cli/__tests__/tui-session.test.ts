@@ -38,6 +38,7 @@ async function withSession(check: (session: Session) => Promise<void>): Promise<
   const service = createAccountSwitcherService({
     keyring,
     switchHome,
+    env: { ...process.env, GEMINI_CLI_HOME: switchHome },
     detectProcesses: () => Promise.resolve(runningProcesses),
     restartDesktopApp: () => Promise.resolve({ restarted: false, reason: 'Reopen manually.' }),
     restartAgyServer: () => {

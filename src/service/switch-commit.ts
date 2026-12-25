@@ -1,15 +1,24 @@
-import { ANTIGRAVITY_KEYRING_ACCOUNT, ANTIGRAVITY_KEYRING_SERVICE } from '../core/constants.ts';
 import { decodeCredentialOffline } from '../core/token-codec.ts';
 import { readVaultSecret, writeVaultSecret } from '../keyring/chunked.ts';
 import { upsertAccountInIndex, withActiveQuotaFloor, writeAccountIndexSync } from '../store/account-store.ts';
 import type {
   AccountIndex,
   AccountRecord,
+  ActiveSlotSnapshot,
+  AntigravityKeyringSlot,
   DecodedCredentialSummary,
   KeyringBackend,
   SwitchAccountOptions,
 } from '../types.ts';
 import { AccountError, backupFingerprintMismatch, rollbackFailure, sessionChanged } from './account-error.ts';
+import {
+  captureActiveSlotSnapshot,
+  chooseActiveWriteSlot,
+  readActiveSecret,
+  restoreActiveSlotSnapshot,
+  selectActiveFromSnapshot,
+  writeActiveSlotState,
+} from './active-session.ts';
 import { assertVaultIdentityMatches, matchesVaultFingerprints } from './guards.ts';
 
 export async function readVerifiedBackup(
@@ -33,7 +42,7 @@ export async function readVerifiedBackup(
 }
 
 export async function assertActiveUnchanged(keyring: KeyringBackend, expected: string | null): Promise<void> {
-  const current = await keyring.get(ANTIGRAVITY_KEYRING_SERVICE, ANTIGRAVITY_KEYRING_ACCOUNT);
+  const current = await readActiveSecret(keyring);
   if (current !== expected) {
     throw sessionChanged();
   }
@@ -80,22 +89,50 @@ export async function syncDriftedTokenToVault(params: {
   return { index, account: refreshed };
 }
 
-async function rollbackActiveSlot(params: CommitSwitchParams, dirtyReadback: string | null): Promise<void> {
-  const { keyring, rawActive, targetSecret } = params;
-  const current = await params.readActiveSecret();
-  if (current !== null && current !== rawActive && current !== targetSecret && current !== dirtyReadback) {
-    throw new AccountError({ code: 'session-changed' }, 'Active session changed. Left the new login intact.');
+function slotValue(snapshot: ActiveSlotSnapshot, slot: AntigravityKeyringSlot): string | null {
+  return slot === 'unified' ? snapshot.unified : snapshot.legacy;
+}
+
+async function rollbackActiveSlot(
+  params: CommitSwitchParams,
+  previous: ActiveSlotSnapshot,
+  targetSlot: AntigravityKeyringSlot,
+  dirtyReadback: string | null,
+): Promise<void> {
+  const current = await captureActiveSlotSnapshot(params.keyring, params.markerPath);
+  const active = selectActiveFromSnapshot(current);
+  if (
+    active.secret !== null &&
+    active.secret !== params.rawActive &&
+    active.secret !== params.targetSecret &&
+    active.secret !== dirtyReadback
+  ) {
+    throw sessionChanged();
   }
-  if (rawActive !== null) {
-    await keyring.set(ANTIGRAVITY_KEYRING_SERVICE, ANTIGRAVITY_KEYRING_ACCOUNT, rawActive);
-    return;
+  const allowedTargetValues: readonly (string | null)[] = [
+    slotValue(previous, targetSlot),
+    params.targetSecret,
+    dirtyReadback,
+  ];
+  if (!allowedTargetValues.includes(slotValue(current, targetSlot))) {
+    throw sessionChanged();
   }
-  await keyring.delete(ANTIGRAVITY_KEYRING_SERVICE, ANTIGRAVITY_KEYRING_ACCOUNT);
+  const otherSlot: AntigravityKeyringSlot = targetSlot === 'unified' ? 'legacy' : 'unified';
+  const currentOther = slotValue(current, otherSlot);
+  if (currentOther !== slotValue(previous, otherSlot) && currentOther !== null) {
+    throw sessionChanged();
+  }
+  const desiredMarker = targetSlot === 'unified';
+  if (current.markerPresent !== previous.markerPresent && current.markerPresent !== desiredMarker) {
+    throw sessionChanged();
+  }
+  await restoreActiveSlotSnapshot(params.keyring, params.markerPath, previous);
 }
 
 export interface CommitSwitchParams {
   readonly keyring: KeyringBackend;
   readonly switchHome: string;
+  readonly markerPath: string;
   readonly readActiveSecret: () => Promise<string | null>;
   readonly index: AccountIndex;
   readonly target: AccountRecord;
@@ -109,13 +146,28 @@ export async function commitSwitchCredentialAndIndex(params: CommitSwitchParams)
   readonly switchedTarget: AccountRecord;
   readonly nextIndex: AccountIndex;
 }> {
-  const { keyring, switchHome, readActiveSecret, target, targetSecret, rawActive, options } = params;
+  const {
+    keyring,
+    markerPath,
+    switchHome,
+    readActiveSecret: readCurrentActive,
+    target,
+    targetSecret,
+    rawActive,
+    options,
+  } = params;
 
+  const previousSnapshot = await captureActiveSlotSnapshot(keyring, markerPath);
+  const activeFromSnapshot = selectActiveFromSnapshot(previousSnapshot);
+  if (activeFromSnapshot.secret !== rawActive) {
+    throw sessionChanged();
+  }
+  const targetSlot = chooseActiveWriteSlot(activeFromSnapshot.slot, previousSnapshot.markerPresent);
   let dirtyReadback: string | null = null;
   try {
-    await keyring.set(ANTIGRAVITY_KEYRING_SERVICE, ANTIGRAVITY_KEYRING_ACCOUNT, targetSecret);
+    await writeActiveSlotState(keyring, markerPath, targetSlot, targetSecret);
     options.onPhase?.('verifying', target.alias);
-    const readback = await readActiveSecret();
+    const readback = await readCurrentActive();
     if (readback === null) {
       throw new AccountError(
         { code: 'credential-verification', alias: target.alias },
@@ -134,7 +186,7 @@ export async function commitSwitchCredentialAndIndex(params: CommitSwitchParams)
   } catch (writeErr: unknown) {
     const baseMsg = writeErr instanceof Error ? writeErr.message : String(writeErr);
     try {
-      await rollbackActiveSlot(params, dirtyReadback);
+      await rollbackActiveSlot(params, previousSnapshot, targetSlot, dirtyReadback);
     } catch (rollbackErr: unknown) {
       const rbMsg = rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr);
       const action = rawActive !== null ? 'restore previous active credential' : 'clear dirty active credential';
@@ -160,7 +212,7 @@ export async function commitSwitchCredentialAndIndex(params: CommitSwitchParams)
   } catch (indexErr: unknown) {
     const indexMsg = indexErr instanceof Error ? indexErr.message : String(indexErr);
     try {
-      await rollbackActiveSlot(params, null);
+      await rollbackActiveSlot(params, previousSnapshot, targetSlot, null);
     } catch (rollbackErr: unknown) {
       const rbMsg = rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr);
       throw new AccountError(
@@ -181,9 +233,10 @@ export async function commitSwitchCredentialAndIndex(params: CommitSwitchParams)
 
 export async function persistPostClearFloorOrRestore(params: {
   readonly keyring: KeyringBackend;
+  readonly markerPath: string;
   readonly switchHome: string;
   readonly index: AccountIndex;
-  readonly rawActive: string;
+  readonly previousSnapshot: ActiveSlotSnapshot;
   readonly preClearIso: string;
   readonly now?: () => Date;
 }): Promise<void> {
@@ -196,7 +249,7 @@ export async function persistPostClearFloorOrRestore(params: {
     const indexMsg = indexErr instanceof Error ? indexErr.message : String(indexErr);
     try {
       await assertActiveUnchanged(params.keyring, null);
-      await params.keyring.set(ANTIGRAVITY_KEYRING_SERVICE, ANTIGRAVITY_KEYRING_ACCOUNT, params.rawActive);
+      await restoreActiveSlotSnapshot(params.keyring, params.markerPath, params.previousSnapshot);
     } catch (rollbackErr: unknown) {
       const rbMsg = rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr);
       throw new AccountError(

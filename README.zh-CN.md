@@ -83,7 +83,7 @@ pnpm validate
 
 所有安装渠道都信任维护者的 GitHub 账号。Homebrew 在 formula 中锁定 release 的 SHA-256。安装脚本用同一 release 下的 `SHA256SUMS.txt` 校验产物，能发现下载损坏，防不了账号被盗。npm 包附带发布 workflow 生成的 provenance 证明。`curl ... | sh` 一键命令下载的安装脚本本身来自 `main` 分支。`--from-main` 不做校验和验证。需要锁定版本时，给 `install.sh` 传 `--version vX.Y.Z`，给 `install.ps1` 传 `-Version vX.Y.Z`。
 
-需要 **Node.js `^22.20.0 || >=24.0.0`**（macOS / Linux / Windows），以及使用统一认证层的 Google Antigravity（`agy` CLI、Antigravity App 2.0+ 或新版 IDE 扩展，系统钥匙串条目 `service: "gemini"`, `account: "antigravity"`）。Linux 环境需提前安装 `secret-tool`（Debian/Ubuntu: `libsecret-tools`，Fedora/Arch: `libsecret`）。
+需要 **Node.js `^22.20.0 || >=24.0.0`**（macOS / Linux / Windows），以及使用统一认证层的 Google Antigravity（`agy` CLI、Antigravity App 2.0+ 或新版 IDE 扩展，系统钥匙串条目 `service: "gemini"`, `account: "antigravity-unified"`，并兼容旧版 `account: "antigravity"`）。Linux 环境需提前安装 `secret-tool`（Debian/Ubuntu: `libsecret-tools`，Fedora/Arch: `libsecret`）。
 
 ### 1. Homebrew（推荐 · macOS / Linux）
 
@@ -198,7 +198,7 @@ agy-switch use work --restart-server
 | `agy-switch quota [--json]` | `usage` | 通过官方 `agy usage --json` 刷新当前活跃账号实时额度（无 CLI 时回退本地缓存） |
 | `agy-switch rename <target> <new>` | `mv` | 重命名账号别名，不触碰凭据本身 |
 | `agy-switch remove <target>` | `rm`, `delete` | 从系统钥匙串 Vault 删除账号（交互终端需二次确认，不退出当前登录态） |
-| `agy-switch logout` | — | 清空系统钥匙串中的当前活跃 `gemini:antigravity` 会话 |
+| `agy-switch logout` | — | 清空系统钥匙串中的当前活跃 unified/legacy `gemini` 会话槽位与 unified 标记文件 |
 | `agy-switch doctor [--json]` | — | 只读体检运行环境、系统钥匙串健康度、Vault 一致性、运行进程（含后台 `agy server`）与明文 Token 文件冲突 |
 
 <details>

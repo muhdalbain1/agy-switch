@@ -3,7 +3,10 @@ export const APP_VERSION = '0.4.0';
 
 export const ANTIGRAVITY_KEYRING_SERVICE = 'gemini';
 export const ANTIGRAVITY_KEYRING_ACCOUNT = 'antigravity';
+export const ANTIGRAVITY_UNIFIED_KEYRING_ACCOUNT = 'antigravity-unified';
+export const ANTIGRAVITY_UNIFIED_SESSION_MARKER = 'antigravity-unified-session';
 export const WINDOWS_ANTIGRAVITY_TARGET: string = `${ANTIGRAVITY_KEYRING_SERVICE}:${ANTIGRAVITY_KEYRING_ACCOUNT}`;
+export const WINDOWS_ANTIGRAVITY_UNIFIED_TARGET: string = `${ANTIGRAVITY_KEYRING_SERVICE}:${ANTIGRAVITY_UNIFIED_KEYRING_ACCOUNT}`;
 
 export const VAULT_KEYRING_SERVICE = 'agy-switch-vault';
 export const GO_KEYRING_BASE64_PREFIX = 'go-keyring-base64:';

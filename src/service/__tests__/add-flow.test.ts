@@ -35,6 +35,7 @@ void describe('AccountSwitcherService guided add flow & rollback guards', () => 
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -67,6 +68,7 @@ void describe('AccountSwitcherService guided add flow & rollback guards', () => 
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -90,6 +92,7 @@ void describe('AccountSwitcherService guided add flow & rollback guards', () => 
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -120,6 +123,7 @@ void describe('AccountSwitcherService guided add flow & rollback guards', () => 
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -149,6 +153,7 @@ void describe('AccountSwitcherService guided add flow & rollback guards', () => 
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });

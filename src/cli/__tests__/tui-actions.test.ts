@@ -43,6 +43,7 @@ void describe('TUI actions and lifecycle guards', () => {
       const baseSvc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -107,6 +108,7 @@ void describe('TUI actions and lifecycle guards', () => {
       const baseSvc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve(running),
         readPassiveQuota: () => null,
       });
@@ -257,6 +259,7 @@ void describe('TUI actions and lifecycle guards', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -300,6 +303,7 @@ void describe('TUI actions and lifecycle guards', () => {
       const baseSvc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => {
           probeCalls += 1;
           if (probeCalls === 1) return Promise.resolve([]);
@@ -351,6 +355,7 @@ void describe('TUI actions and lifecycle guards', () => {
       const baseSvc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });

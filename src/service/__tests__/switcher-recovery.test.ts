@@ -54,6 +54,7 @@ void describe('AccountSwitcherService recovery, add-flow, and quota races', () =
       const svc = createAccountSwitcherService({
         keyring: flakyKeyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -97,6 +98,7 @@ void describe('AccountSwitcherService recovery, add-flow, and quota races', () =
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -136,6 +138,7 @@ void describe('AccountSwitcherService recovery, add-flow, and quota races', () =
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -160,6 +163,7 @@ void describe('AccountSwitcherService recovery, add-flow, and quota races', () =
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -208,6 +212,7 @@ void describe('AccountSwitcherService recovery, add-flow, and quota races', () =
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -237,6 +242,7 @@ void describe('AccountSwitcherService recovery, add-flow, and quota races', () =
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () =>
           probeShouldFail ? Promise.reject(new Error('ps failed (exit 1)')) : Promise.resolve([]),
         readPassiveQuota: () => null,
@@ -267,6 +273,7 @@ void describe('AccountSwitcherService recovery, add-flow, and quota races', () =
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -300,6 +307,7 @@ void describe('AccountSwitcherService recovery, add-flow, and quota races', () =
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -335,6 +343,7 @@ void describe('AccountSwitcherService recovery, add-flow, and quota races', () =
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () =>
           Promise.resolve([
             { pid: 4321, kind: 'antigravity-app', command: '/Applications/Antigravity.app/Contents/MacOS/Antigravity' },
