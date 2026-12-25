@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { statSync } from 'node:fs';
 import path from 'node:path';
 
 import { defaultCommandRunner } from '../core/command-runner.ts';
@@ -8,20 +9,24 @@ import type { CommandRunner, RunningProcessInfo, WindowsRelaunchResult } from '.
 const WINDOWS_APP_IMAGE_NAME = 'Antigravity.exe';
 const DEFAULT_PATH_CAPTURE_TIMEOUT_MS = 3000;
 const POWERSHELL_BIN = 'powershell.exe';
+const WINDOWS_FALLBACK_APP_FOLDERS = ['antigravity', 'Antigravity'] as const;
 
+// Windows PowerShell 5.1 `-Command -` waits for a trailing blank line to submit a multi-line stdin block.
 const WINDOWS_APP_PATH_SCRIPT = `${[
   "$ErrorActionPreference = 'Stop'",
-  '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+  'try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}',
   `Get-CimInstance Win32_Process -Filter "Name='${WINDOWS_APP_IMAGE_NAME}'" | ForEach-Object {`,
   '  if ($null -ne $_.ExecutablePath -and $_.ExecutablePath.Length -gt 0) {',
   '    Write-Output ("{0}`t{1}" -f $_.ProcessId, $_.ExecutablePath)',
   '  }',
   '}',
-].join('\n')}\n`;
+].join('\n')}\n\n`;
 
 export interface WindowsPathCaptureOptions {
   readonly runCommand?: CommandRunner;
   readonly timeoutMs?: number;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly fileExists?: (filePath: string) => boolean;
 }
 
 export type WindowsDetachedSpawner = (
@@ -37,18 +42,61 @@ export function isWindowsAntigravityExecutablePath(rawPath: string): boolean {
   return path.win32.basename(trimmed).toLowerCase() === WINDOWS_APP_IMAGE_NAME.toLowerCase();
 }
 
+function windowsPathKey(filePath: string): string {
+  return path.win32.normalize(filePath).toLowerCase();
+}
+
 export function parseWindowsAntigravityPathOutput(stdout: string, allowedPids: ReadonlySet<number>): string | null {
-  for (const rawLine of stdout.split(/\r?\n/)) {
+  let agreedPath: string | null = null;
+  let agreedKey: string | null = null;
+  for (const rawLine of stdout.split(/\r\n|\n|\r/)) {
     const line = rawLine.replace(/^\uFEFF/, '');
     const tab = line.indexOf('\t');
     if (tab <= 0) continue;
     const pid = Number(line.slice(0, tab).trim());
     if (!Number.isInteger(pid) || pid <= 0 || !allowedPids.has(pid)) continue;
-    const candidate = line
-      .slice(tab + 1)
-      .trim()
-      .replace(/\r$/, '');
-    if (isWindowsAntigravityExecutablePath(candidate)) return candidate;
+    const candidate = line.slice(tab + 1).trim();
+    if (!isWindowsAntigravityExecutablePath(candidate)) continue;
+    const key = windowsPathKey(candidate);
+    if (agreedKey === null) {
+      agreedKey = key;
+      agreedPath = candidate;
+    } else if (agreedKey !== key) {
+      return null;
+    }
+  }
+  return agreedPath;
+}
+
+function isRegularFile(filePath: string): boolean {
+  try {
+    return statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function resolveWindowsAntigravityFallbackPath(
+  options: Pick<WindowsPathCaptureOptions, 'env' | 'fileExists'> = {},
+): string | null {
+  const env = options.env ?? process.env;
+  const localAppData = env.LOCALAPPDATA?.trim() ?? '';
+  if (
+    localAppData.length === 0 ||
+    stripTerminalControlChars(localAppData) !== localAppData ||
+    !path.win32.isAbsolute(localAppData)
+  ) {
+    return null;
+  }
+  const fileExists = options.fileExists ?? isRegularFile;
+  for (const folder of WINDOWS_FALLBACK_APP_FOLDERS) {
+    const candidate = path.win32.join(localAppData, 'Programs', folder, WINDOWS_APP_IMAGE_NAME);
+    if (!isWindowsAntigravityExecutablePath(candidate)) continue;
+    try {
+      if (fileExists(candidate)) return candidate;
+    } catch {
+      // Try the next verified fallback candidate.
+    }
   }
   return null;
 }
@@ -61,16 +109,19 @@ export async function captureWindowsAntigravityExecutablePath(
   if (allowedPids.size === 0) return null;
   const runCommand = options.runCommand ?? defaultCommandRunner;
   const timeoutMs = Math.max(1, options.timeoutMs ?? DEFAULT_PATH_CAPTURE_TIMEOUT_MS);
+  let captured: string | null = null;
   try {
     const res = await runCommand(POWERSHELL_BIN, ['-NoProfile', '-NonInteractive', '-Command', '-'], {
       stdin: WINDOWS_APP_PATH_SCRIPT,
       timeoutMs,
     });
-    if (res.code !== 0) return null;
-    return parseWindowsAntigravityPathOutput(res.stdout, allowedPids);
+    if (res.code === 0) {
+      captured = parseWindowsAntigravityPathOutput(res.stdout, allowedPids);
+    }
   } catch {
-    return null;
+    captured = null;
   }
+  return captured ?? resolveWindowsAntigravityFallbackPath(options);
 }
 
 function spawnFailureCode(err: unknown): string {

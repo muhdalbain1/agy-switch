@@ -9,10 +9,13 @@ import {
   captureWindowsAntigravityExecutablePath,
   isWindowsAntigravityExecutablePath,
   parseWindowsAntigravityPathOutput,
+  resolveWindowsAntigravityFallbackPath,
   spawnDetachedWindowsApp,
 } from '../windows-reopen.ts';
 
 const APP_PATH = 'D:\\Users\\dev\\CustomApps\\Antigravity\\Antigravity.exe';
+const REAL_WINDOWS_APP_PATH = 'C:\\Users\\user\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe';
+const REAL_LOCAL_APPDATA = 'C:\\Users\\user\\AppData\\Local';
 
 function makeOldApp(): RunningProcessInfo {
   return {
@@ -51,6 +54,48 @@ void describe('Windows Antigravity App executable capture and relaunch', () => {
     assert.equal(parseWindowsAntigravityPathOutput(stdout, new Set([5000])), null);
     assert.equal(parseWindowsAntigravityPathOutput(stdout, new Set([9999])), null);
     assert.equal(parseWindowsAntigravityPathOutput('garbage', new Set([2048])), null);
+
+    const agreed = [
+      '1000\tC:\\Users\\user\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe\r',
+      '1001\tc:\\USERS\\user\\appdata\\local\\Programs\\ANTIGRAVITY\\antigravity.exe\r',
+    ].join('\n');
+    assert.equal(parseWindowsAntigravityPathOutput(agreed, new Set([1000, 1001])), REAL_WINDOWS_APP_PATH);
+
+    const disagreed = [
+      '1000\tC:\\Users\\user\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe\r',
+      '1001\tD:\\Other\\Antigravity\\Antigravity.exe\r',
+    ].join('\n');
+    assert.equal(parseWindowsAntigravityPathOutput(disagreed, new Set([1000, 1001])), null);
+  });
+
+  void it('uses the shared ExecutablePath from real child processes even when only child PIDs are classified as the app', async () => {
+    const processes: RunningProcessInfo[] = [
+      { pid: 1000, kind: 'agy-cli', command: `"${REAL_WINDOWS_APP_PATH}"` },
+      { pid: 1001, kind: 'antigravity-app', command: 'Antigravity.exe' },
+      { pid: 1002, kind: 'antigravity-app', command: 'Antigravity.exe' },
+      { pid: 1003, kind: 'antigravity-app', command: 'Antigravity.exe' },
+      { pid: 1004, kind: 'antigravity-app', command: 'Antigravity.exe' },
+    ];
+    const stdout = [
+      `1000\t${REAL_WINDOWS_APP_PATH}\r\n`,
+      `1001\t${REAL_WINDOWS_APP_PATH}\r\n`,
+      `1002\t${REAL_WINDOWS_APP_PATH}\r\n`,
+      `1003\t${REAL_WINDOWS_APP_PATH}\r\n`,
+      `1004\t${REAL_WINDOWS_APP_PATH}\r\n`,
+    ].join('');
+    let stdin = '';
+    const captured = await captureWindowsAntigravityExecutablePath(processes, {
+      runCommand: (_command, _args, options) => {
+        stdin = options?.stdin ?? '';
+        return Promise.resolve({ code: 0, stdout, stderr: '' });
+      },
+      fileExists: () => {
+        throw new Error('fallback should not be checked when capture succeeds');
+      },
+    });
+    assert.equal(captured, REAL_WINDOWS_APP_PATH);
+    assert.equal(stdin.endsWith('\n\n'), true);
+    assert.match(stdin, /[\r\n]\s*$/);
   });
 
   void it('captures the running executable path through PowerShell and rejects probe failures', async () => {
@@ -68,11 +113,12 @@ void describe('Windows Antigravity App executable capture and relaunch', () => {
     assert.equal(ok, APP_PATH);
     assert.equal(calls.length, 1);
     assert.equal(calls[0]?.command, 'powershell.exe');
-    assert.deepEqual(calls[0]?.args.slice(0, 3), ['-NoProfile', '-NonInteractive', '-Command']);
+    assert.deepEqual(calls[0]?.args, ['-NoProfile', '-NonInteractive', '-Command', '-']);
+    assert.match(calls[0]?.stdin ?? '', /try \{ \[Console\]::OutputEncoding/);
     assert.match(calls[0]?.stdin ?? '', /Win32_Process/);
     assert.match(calls[0]?.stdin ?? '', /Antigravity\.exe/);
-    assert.equal((calls[0]?.stdin ?? '').endsWith('\n'), true);
-    assert.equal((calls[0]?.stdin ?? '').endsWith('\n\n'), false);
+    assert.equal((calls[0]?.stdin ?? '').endsWith('\n\n'), true);
+    assert.equal((calls[0]?.stdin ?? '').endsWith('\n\n\n'), false);
     assert.equal((calls[0]?.timeoutMs ?? 0) > 0 && (calls[0]?.timeoutMs ?? 0) <= 3000, true);
 
     const failed = await captureWindowsAntigravityExecutablePath([makeOldApp()], {
@@ -94,6 +140,98 @@ void describe('Windows Antigravity App executable capture and relaunch', () => {
     });
     assert.equal(noApps, null);
     assert.equal(called, false);
+  });
+
+  void it('uses LOCALAPPDATA fallback only after an existing Antigravity.exe is verified', async () => {
+    const lowerCandidate = `${REAL_LOCAL_APPDATA}\\Programs\\antigravity\\Antigravity.exe`;
+    const capitalisedCandidate = `${REAL_LOCAL_APPDATA}\\Programs\\Antigravity\\Antigravity.exe`;
+    const checked: string[] = [];
+
+    assert.equal(
+      resolveWindowsAntigravityFallbackPath({
+        env: { LOCALAPPDATA: REAL_LOCAL_APPDATA },
+        fileExists: (filePath) => {
+          checked.push(filePath);
+          return filePath === lowerCandidate;
+        },
+      }),
+      lowerCandidate,
+    );
+    assert.deepEqual(checked, [lowerCandidate]);
+
+    checked.length = 0;
+    assert.equal(
+      resolveWindowsAntigravityFallbackPath({
+        env: { LOCALAPPDATA: REAL_LOCAL_APPDATA },
+        fileExists: (filePath) => {
+          checked.push(filePath);
+          return filePath === capitalisedCandidate;
+        },
+      }),
+      capitalisedCandidate,
+    );
+    assert.deepEqual(checked, [lowerCandidate, capitalisedCandidate]);
+
+    checked.length = 0;
+    assert.equal(
+      resolveWindowsAntigravityFallbackPath({
+        env: { LOCALAPPDATA: REAL_LOCAL_APPDATA },
+        fileExists: (filePath) => {
+          checked.push(filePath);
+          return false;
+        },
+      }),
+      null,
+    );
+    assert.deepEqual(checked, [lowerCandidate, capitalisedCandidate]);
+
+    assert.equal(
+      resolveWindowsAntigravityFallbackPath({
+        env: { LOCALAPPDATA: 'relative\\AppData\\Local' },
+        fileExists: () => true,
+      }),
+      null,
+    );
+    assert.equal(
+      resolveWindowsAntigravityFallbackPath({
+        env: {},
+        fileExists: () => true,
+      }),
+      null,
+    );
+    assert.equal(
+      resolveWindowsAntigravityFallbackPath({
+        env: { LOCALAPPDATA: REAL_LOCAL_APPDATA },
+        fileExists: () => {
+          throw new Error('access denied');
+        },
+      }),
+      null,
+    );
+
+    const fallbackCalls: string[] = [];
+    const fallback = await captureWindowsAntigravityExecutablePath([makeOldApp()], {
+      env: { LOCALAPPDATA: REAL_LOCAL_APPDATA },
+      runCommand: () => Promise.resolve({ code: 1, stdout: '', stderr: 'denied' }),
+      fileExists: (filePath) => {
+        fallbackCalls.push(filePath);
+        return filePath === capitalisedCandidate;
+      },
+    });
+    assert.equal(fallback, capitalisedCandidate);
+    assert.deepEqual(fallbackCalls, [lowerCandidate, capitalisedCandidate]);
+
+    let missingCalls = 0;
+    const missing = await captureWindowsAntigravityExecutablePath([makeOldApp()], {
+      env: { LOCALAPPDATA: REAL_LOCAL_APPDATA },
+      runCommand: () => Promise.reject(new Error('timeout')),
+      fileExists: () => {
+        missingCalls += 1;
+        return false;
+      },
+    });
+    assert.equal(missing, null);
+    assert.equal(missingCalls, 2);
   });
 
   void it('spawns the captured executable detached with no arguments and unrefs it', async () => {
