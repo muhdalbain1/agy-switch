@@ -234,7 +234,7 @@ void describe('Windows Antigravity App executable capture and relaunch', () => {
     assert.equal(missingCalls, 2);
   });
 
-  void it('spawns the captured executable detached with no arguments and unrefs it', async () => {
+  void it('spawns the captured GUI executable visibly, detached, with no arguments, and unrefs it', async () => {
     class FakeChild extends EventEmitter {
       unrefCalls = 0;
       unref(): void {
@@ -263,9 +263,10 @@ void describe('Windows Antigravity App executable capture and relaunch', () => {
     assert.deepEqual(observedOptions, {
       detached: true,
       stdio: 'ignore',
-      windowsHide: true,
+      windowsHide: false,
       cwd: 'D:\\Users\\dev\\CustomApps\\Antigravity',
     });
+    assert.notEqual(observedOptions.windowsHide, true);
     assert.equal(child.unrefCalls, 1);
 
     let called = false;

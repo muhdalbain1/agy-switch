@@ -147,7 +147,7 @@ export function spawnDetachedWindowsApp(
       child = spawnDetached(executablePath, [], {
         detached: true,
         stdio: 'ignore',
-        windowsHide: true,
+        windowsHide: false,
         cwd: path.win32.dirname(executablePath),
       });
     } catch (err: unknown) {
