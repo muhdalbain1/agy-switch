@@ -190,8 +190,8 @@ export function formatSwitchResult(
     const appRestartedLine =
       platform === 'win32'
         ? locale === 'zh'
-          ? '  已仅关闭 Antigravity App，请从 Windows 开始菜单重新打开。'
-          : '  Closed Antigravity App only; reopen it from the Windows Start Menu.'
+          ? '  已关闭并重新打开 Antigravity App。'
+          : '  Closed and reopened Antigravity App.'
         : c.switchRestartedApp;
     lines.push(muted(appRestartedLine, style.color));
   } else if (result.appRestartReason !== undefined) {

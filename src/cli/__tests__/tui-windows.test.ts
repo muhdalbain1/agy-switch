@@ -86,8 +86,8 @@ function assertWindowsForbiddenText(text: string): void {
   assert.doesNotMatch(text, /后台 agy server/);
 }
 
-void describe('Windows TUI close-only wording', () => {
-  void it('uses close-only and Start Menu guidance for guided add in both locales', () => {
+void describe('Windows TUI wording', () => {
+  void it('keeps close-only and Start Menu guidance for guided add in both locales', () => {
     const guided = makeBaseState({
       mode: { kind: 'guided-add', previousLabel: 'work', autoSavedAlias: null, statusHint: null },
     });
@@ -108,7 +108,7 @@ void describe('Windows TUI close-only wording', () => {
     assert.doesNotMatch(nonWindows, /Close Antigravity App only/);
   });
 
-  void it('uses close-only wording in switch confirm hints and footers without server or IDE references', () => {
+  void it('uses close & reopen wording in switch confirm hints and footers without server or IDE references', () => {
     const app: RunningProcessInfo = { pid: 99, kind: 'antigravity-app', command: 'Antigravity.exe' };
     const state = makeBaseState({
       mode: {
@@ -121,17 +121,20 @@ void describe('Windows TUI close-only wording', () => {
     });
     const en = renderWindows(state, 'en');
     assert.match(en, /Antigravity App is running/);
-    assert.match(en, /close Antigravity App only/);
-    assert.match(en, /Windows Start Menu/);
-    assert.match(en, /\[Enter\] Switch & close Antigravity App only/);
+    assert.match(en, /closes & reopens Antigravity App after switching/);
+    assert.match(en, /if reopen fails, use the Windows Start Menu/);
+    assert.match(en, /\[Enter\] Switch, close & reopen Antigravity App/);
     assert.match(en, /\[s\] Switch only/);
+    assert.doesNotMatch(en, /close Antigravity App only/i);
     assertWindowsForbiddenText(en);
 
     const zh = renderWindows(state, 'zh');
     assert.match(zh, /Antigravity App 正在运行/);
-    assert.match(zh, /仅关闭 Antigravity App/);
+    assert.match(zh, /切换后关闭并重新打开 Antigravity App/);
     assert.match(zh, /Windows 开始菜单/);
-    assert.match(zh, /\[Enter\] 切换并仅关闭 Antigravity App/);
+    assert.match(zh, /\[Enter\] 切换，关闭并重新打开 Antigravity App/);
+    assert.match(zh, /\[s\] 仅切换/);
+    assert.doesNotMatch(zh, /仅关闭 Antigravity App/);
     assertWindowsForbiddenText(zh);
 
     const both = makeBaseState({
@@ -144,15 +147,18 @@ void describe('Windows TUI close-only wording', () => {
       },
     });
     const bothEn = renderWindows(both, 'en');
-    assert.match(bothEn, /close Antigravity App only/);
+    assert.match(bothEn, /closes & reopens Antigravity App/);
     assert.match(bothEn, /restart server/);
+    assert.match(bothEn, /Switch, close & reopen Antigravity App & restart server/);
     assertWindowsForbiddenText(bothEn);
     const bothZh = renderWindows(both, 'zh');
-    assert.match(bothZh, /仅关闭 Antigravity App 并重启服务/);
+    assert.match(bothZh, /关闭并重新打开 Antigravity App/);
+    assert.match(bothZh, /重启服务/);
+    assert.match(bothZh, /切换，关闭并重新打开 Antigravity App，并重启服务/);
     assertWindowsForbiddenText(bothZh);
   });
 
-  void it('uses close-only wording in guided-add confirmation hints and footers', () => {
+  void it('keeps close-only wording in guided-add confirmation hints and footers', () => {
     const app: RunningProcessInfo = { pid: 99, kind: 'antigravity-app', command: 'Antigravity.exe' };
     const state = makeBaseState({
       mode: {
@@ -175,14 +181,19 @@ void describe('Windows TUI close-only wording', () => {
     assertWindowsForbiddenText(zh);
   });
 
-  void it('uses close-only wording in working restart state and wraps within narrow terminals', () => {
+  void it('uses close & reopen wording in working restart state and wraps within narrow terminals', () => {
     for (const locale of ['en', 'zh'] as const) {
       const label = getTuiMessages(locale, 'win32').switchPhase('restarting-app');
       const state = makeBaseState({ mode: { kind: 'working', label } });
       const wide = renderWindows(state, locale);
-      assert.match(wide, locale === 'zh' ? /正在仅关闭 Antigravity App/ : /Closing Antigravity App only/);
-      assert.match(wide, locale === 'zh' ? /Windows 开始菜单/ : /Windows Start Menu/);
-      assert.doesNotMatch(wide, /Gracefully restarting Antigravity desktop app/i);
+      assert.match(
+        wide,
+        locale === 'zh' ? /正在关闭并重新打开 Antigravity App/ : /Closing & reopening Antigravity App/,
+      );
+      assert.doesNotMatch(
+        wide,
+        /close-only|Closing Antigravity App only|仅关闭 Antigravity App|Gracefully restarting/i,
+      );
       assertWindowsForbiddenText(wide);
 
       for (const columns of [44, 36] as const) {
@@ -194,8 +205,8 @@ void describe('Windows TUI close-only wording', () => {
           );
         }
         const normalized = flattenFrame(lines);
-        assert.match(normalized, locale === 'zh' ? /Antigravity App/ : /Antigravity App only/);
-        assert.match(normalized, locale === 'zh' ? /Windows 开始菜单/ : /Windows Start Menu/);
+        assert.match(normalized, /Antigravity App/);
+        assert.match(normalized, locale === 'zh' ? /正在关闭并重新打开/ : /Closing & reopening/);
       }
     }
   });
@@ -242,21 +253,55 @@ void describe('Windows TUI close-only wording', () => {
     }
   });
 
-  void it('formats Windows restart results and guided-add completion in both locales', () => {
+  void it('formats Windows reopened results and manual Start Menu fallbacks in both locales', () => {
     const app: RunningProcessInfo = { pid: 99, kind: 'antigravity-app', command: 'Antigravity.exe' };
-    const reason = 'Closed Antigravity desktop app gracefully; please reopen it from Start Menu.';
-    const en = formatAppRestartReason(reason, [app], 'en', 'win32');
-    assert.equal(en, 'Closed Antigravity App only; reopen it from the Windows Start Menu.');
-    const zh = formatAppRestartReason(reason, [app], 'zh', 'win32');
-    assert.equal(zh, '已仅关闭 Antigravity App，请从 Windows 开始菜单重新打开。');
+    const captureReason =
+      'Could not capture the Antigravity App executable path; reopen it from the Windows Start Menu.';
+    const en = formatAppRestartReason(captureReason, [app], 'en', 'win32');
+    assert.equal(
+      en,
+      'Could not locate the Antigravity App executable. Reopen Antigravity App from the Windows Start Menu.',
+    );
+    const zh = formatAppRestartReason(captureReason, [app], 'zh', 'win32');
+    assert.equal(zh, '未能获取 Antigravity App 可执行文件路径。请从 Windows 开始菜单重新打开 Antigravity App。');
     assertWindowsForbiddenText(`${en}\n${zh}`);
 
+    const relaunchReason = 'Failed to relaunch Antigravity App: EACCES; reopen it from the Windows Start Menu.';
+    assert.equal(
+      formatAppRestartReason(relaunchReason, [app], 'en', 'win32'),
+      'Could not relaunch Antigravity App automatically. Reopen it from the Windows Start Menu.',
+    );
+    assert.equal(
+      formatAppRestartReason(relaunchReason, [app], 'zh', 'win32'),
+      '未能自动重新打开 Antigravity App。请从 Windows 开始菜单重新打开。',
+    );
+    const verifyReason =
+      'Relaunched Antigravity App but did not detect a new running process; reopen it from the Windows Start Menu.';
+    assert.match(
+      formatAppRestartReason(verifyReason, [app], 'en', 'win32'),
+      /Could not verify the relaunched Antigravity App process\. Reopen Antigravity App from the Windows Start Menu\./,
+    );
+    assert.match(
+      formatAppRestartReason(verifyReason, [app], 'zh', 'win32'),
+      /未能确认重新打开的 Antigravity App 进程正在运行。请从 Windows 开始菜单重新打开 Antigravity App。/,
+    );
+
+    const legacyReason = 'Closed Antigravity desktop app gracefully; please reopen it from Start Menu.';
+    assert.equal(
+      formatAppRestartReason(legacyReason, [app], 'en', 'win32'),
+      'Closed Antigravity App; reopen it from the Windows Start Menu.',
+    );
+    assert.equal(
+      formatAppRestartReason(legacyReason, [app], 'zh', 'win32'),
+      '已关闭 Antigravity App，请从 Windows 开始菜单重新打开。',
+    );
+
     const customEn = formatAppRestartReason('Reopen manually.', [app], 'en', 'win32');
-    assert.match(customEn, /Close Antigravity App only/);
+    assert.match(customEn, /Could not complete automatic Antigravity App reopen/);
     assert.match(customEn, /Windows Start Menu/);
     assert.match(customEn, /Reopen manually\./);
     const customZh = formatAppRestartReason('Reopen manually.', [app], 'zh', 'win32');
-    assert.match(customZh, /仅关闭 Antigravity App/);
+    assert.match(customZh, /未能自动重新打开 Antigravity App/);
     assert.match(customZh, /Windows 开始菜单/);
     assert.match(customZh, /Reopen manually\./);
 
@@ -266,12 +311,13 @@ void describe('Windows TUI close-only wording', () => {
     const didNotExit =
       'Antigravity desktop app did not exit gracefully; skipped force termination. Restart it manually.';
     const didNotExitEn = formatAppRestartReason(didNotExit, [app], 'en', 'win32');
-    assert.match(didNotExitEn, /Close Antigravity App only/);
-    assert.match(didNotExitEn, /Windows Start Menu/);
+    assert.equal(
+      didNotExitEn,
+      'Antigravity App did not close cleanly. Close it, then reopen it from the Windows Start Menu.',
+    );
     assert.doesNotMatch(didNotExitEn, /force termination|Restart it manually|\.exe/i);
     const didNotExitZh = formatAppRestartReason(didNotExit, [app], 'zh', 'win32');
-    assert.match(didNotExitZh, /仅关闭 Antigravity App/);
-    assert.match(didNotExitZh, /Windows 开始菜单/);
+    assert.equal(didNotExitZh, 'Antigravity App 未能正常关闭。请先关闭，再从 Windows 开始菜单重新打开。');
     assert.doesNotMatch(didNotExitZh, /force termination|Restart it manually/i);
 
     const target = makeAccount('personal', 'alice.dev@example.com');
@@ -284,33 +330,56 @@ void describe('Windows TUI close-only wording', () => {
       serverRestarted: false,
     } as const;
     const resultWarn = formatSwitchResult(
-      { ...baseResult, appRestarted: false, appRestartReason: reason },
+      { ...baseResult, appRestarted: false, appRestartReason: captureReason },
       { color: false, locale: 'en', platform: 'win32' },
     );
-    assert.match(resultWarn, /Closed Antigravity App only; reopen it from the Windows Start Menu\./);
+    assert.match(
+      resultWarn,
+      /Could not locate the Antigravity App executable\. Reopen Antigravity App from the Windows Start Menu\./,
+    );
     assertWindowsForbiddenText(resultWarn);
     const resultWarnZh = formatSwitchResult(
-      { ...baseResult, appRestarted: false, appRestartReason: reason },
+      { ...baseResult, appRestarted: false, appRestartReason: captureReason },
       { color: false, locale: 'zh', platform: 'win32' },
     );
-    assert.match(resultWarnZh, /已仅关闭 Antigravity App，请从 Windows 开始菜单重新打开。/);
+    assert.match(
+      resultWarnZh,
+      /未能获取 Antigravity App 可执行文件路径。请从 Windows 开始菜单重新打开 Antigravity App。/,
+    );
     assertWindowsForbiddenText(resultWarnZh);
-    const resultRestarted = formatSwitchResult(
+    const resultRestartedEn = formatSwitchResult(
       { ...baseResult, appRestarted: true },
       { color: false, locale: 'en', platform: 'win32' },
     );
-    assert.match(resultRestarted, /Closed Antigravity App only; reopen it from the Windows Start Menu\./);
-    assert.doesNotMatch(resultRestarted, /Gracefully restarted Antigravity desktop app/);
-    assertWindowsForbiddenText(resultRestarted);
+    assert.match(resultRestartedEn, /Closed and reopened Antigravity App\./);
+    assert.doesNotMatch(resultRestartedEn, /Start Menu|Closed Antigravity App only/);
+    assertWindowsForbiddenText(resultRestartedEn);
+    const resultRestartedZh = formatSwitchResult(
+      { ...baseResult, appRestarted: true },
+      { color: false, locale: 'zh', platform: 'win32' },
+    );
+    assert.match(resultRestartedZh, /已关闭并重新打开 Antigravity App。/);
+    assert.doesNotMatch(resultRestartedZh, /开始菜单|仅关闭/);
+    assertWindowsForbiddenText(resultRestartedZh);
 
     const winEn = getTuiMessages('en', 'win32');
     const winZh = getTuiMessages('zh', 'win32');
     assert.match(winEn.toastAdded('work'), /Reopen Antigravity App from the Windows Start Menu/);
     assert.match(winZh.toastAdded('work'), /从 Windows 开始菜单重新打开 Antigravity App/);
-    assert.match(winEn.toastRestartedApp, /windows start menu/i);
-    assert.match(winZh.toastRestartedApp, /Windows 开始菜单/);
-    assert.doesNotMatch(winEn.switchPhase('restarting-app'), /Gracefully restarting Antigravity desktop app/i);
-    assert.doesNotMatch(winZh.switchPhase('restarting-app'), /优雅重启/);
+    assert.match(winEn.toastRestartedApp, /closed & reopened Antigravity App/i);
+    assert.match(winZh.toastRestartedApp, /已关闭并重新打开 Antigravity App/);
+    assert.doesNotMatch(winEn.toastRestartedApp, /Start Menu/i);
+    assert.doesNotMatch(winZh.toastRestartedApp, /开始菜单/);
+    assert.match(winEn.switchPhase('restarting-app'), /Closing & reopening Antigravity App/);
+    assert.match(winZh.switchPhase('restarting-app'), /正在关闭并重新打开 Antigravity App/);
+
+    const linuxEn = getTuiMessages('en', 'linux');
+    const linuxZh = getTuiMessages('zh', 'linux');
+    assert.equal(linuxEn.footerRunningApp, '[Enter] Switch & restart App  [s] Switch only  [Esc] Cancel');
+    assert.equal(linuxEn.toastRestartedApp, 'restarted App');
+    assert.equal(linuxEn.switchPhase('restarting-app'), 'Gracefully restarting Antigravity desktop app...');
+    assert.equal(linuxZh.toastRestartedApp, '已重启 App');
+    assert.equal(linuxZh.switchPhase('restarting-app'), '正在优雅重启 Antigravity 桌面端...');
   });
 
   void it('passes the Windows platform through TUI switch actions for working and result states', async () => {
@@ -337,7 +406,7 @@ void describe('Windows TUI close-only wording', () => {
       autoSavedPrevious: false,
       runningProcesses: [{ pid: 99, kind: 'antigravity-app', command: 'Antigravity.exe' }],
       appRestarted: false,
-      appRestartReason: 'Closed Antigravity desktop app gracefully; please reopen it from Start Menu.',
+      appRestartReason: 'Could not capture the Antigravity App executable path; reopen it from the Windows Start Menu.',
       serverRestarted: false,
     };
     const service = {
@@ -383,8 +452,14 @@ void describe('Windows TUI close-only wording', () => {
     assert.equal(observedLabels.includes(getTuiMessages('en', 'win32').switchPhase('restarting-app')), true);
     const lastToast = toasts.at(-1);
     assert.ok(lastToast !== undefined);
-    assert.match(lastToast.text, /Closed Antigravity App only; reopen it from the Windows Start Menu\./);
-    assert.match(exitSummary, /Closed Antigravity App only; reopen it from the Windows Start Menu\./);
+    assert.match(
+      lastToast.text,
+      /Could not locate the Antigravity App executable\. Reopen Antigravity App from the Windows Start Menu\./,
+    );
+    assert.match(
+      exitSummary,
+      /Could not locate the Antigravity App executable\. Reopen Antigravity App from the Windows Start Menu\./,
+    );
     assertWindowsForbiddenText(lastToast.text);
   });
 });

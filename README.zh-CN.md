@@ -210,7 +210,7 @@ agy-switch use work --restart-server
 - `-a, --alias <name>`：为 `save` / `add` 指定别名
 - `-f, --force`：忽略正在运行的 `agy` CLI / `agy server` / `Antigravity.app` 进程拦截（或跳过交互式 `remove` 确认）
 - `--discard-unsaved`：允许在当前会话未保存时直接切换或登出
-- `--restart-app`：切换后在 macOS/Linux 上优雅重启 Antigravity 桌面端，在 Windows 上优雅关闭（需从开始菜单重新打开；绝不使用强杀）
+- `--restart-app`：切换后在 macOS/Linux 上优雅重启 Antigravity 桌面端；在 Windows 上优雅关闭 Antigravity App（不影响其他进程），重新启动同一可执行文件并校验新进程，失败时回退到 Windows 开始菜单指引（绝不使用强杀）
 - `--restart-server`：切换后通过官方 `agy server restart` 优雅重启空闲的后台 `agy server`（存在活跃轮次或无法确认轮次状态时自动跳过，不打断运行中的任务）
 - `--quota`：在 `current` / `use` 时通过官方 `agy usage --json` 实时刷新当前活跃账号额度
 - `--json`：输出结构化 JSON（永不含原始 Token）

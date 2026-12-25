@@ -203,6 +203,10 @@ export interface LinuxRelaunchResult {
 	readonly ok: boolean;
 	readonly error?: string;
 }
+export interface WindowsRelaunchResult {
+	readonly ok: boolean;
+	readonly error?: string;
+}
 export interface RestartDesktopOptions {
 	readonly platform?: NodeJS.Platform;
 	readonly runCommand?: CommandRunner;
@@ -211,6 +215,8 @@ export interface RestartDesktopOptions {
 		readonly timeoutMs?: number;
 	}) => Promise<readonly RunningProcessInfo[]>;
 	readonly relaunchLinuxApp?: () => Promise<LinuxRelaunchResult>;
+	readonly captureWindowsAppPath?: (processes: readonly RunningProcessInfo[]) => Promise<string | null>;
+	readonly relaunchWindowsApp?: (executablePath: string) => Promise<WindowsRelaunchResult>;
 }
 export interface RestartServerResult {
 	readonly restarted: boolean;

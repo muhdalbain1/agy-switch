@@ -210,7 +210,7 @@ agy-switch use work --restart-server
 - `-a, --alias <name>`: Explicit alias for `save` / `add`
 - `-f, --force`: Bypass running-process guard (`agy` CLI / `agy server` / `Antigravity.app`) or interactive `remove` prompt
 - `--discard-unsaved`: Allow switching or logging out when the current session is unsaved
-- `--restart-app`: Gracefully quit and relaunch Antigravity desktop app on macOS/Linux (closes gracefully on Windows; reopen from Start Menu)
+- `--restart-app`: Gracefully quit and relaunch Antigravity App on macOS/Linux; on Windows, gracefully closes Antigravity App (not other processes), relaunches the same executable, verifies a new process, and falls back to Windows Start Menu guidance if reopening fails (never force-kills)
 - `--restart-server`: Gracefully restart an idle background `agy server` via official `agy server restart` (skips when active turns are running or cannot be verified)
 - `--quota`: Refresh live quota for the active account via official `agy usage --json` (`current` / `use`)
 - `--json`: Machine-readable JSON output (never includes raw tokens)

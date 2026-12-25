@@ -12,10 +12,12 @@ import type {
   RunningProcessInfo,
 } from '../types.ts';
 import { detectRunningAntigravityProcesses } from './detector.ts';
+import { captureWindowsAntigravityExecutablePath, spawnDetachedWindowsApp } from './windows-reopen.ts';
 
 const GRACEFUL_WAIT_MS = 5000;
 const POLL_INTERVAL_MS = 250;
 const RELAUNCH_TIMEOUT_MS = 4000;
+const WINDOWS_VERIFY_TIMEOUT_MS = 4000;
 const SERVER_RESTART_TIMEOUT_MS = 15_000;
 
 type BoundedDetectFn = (options?: { readonly timeoutMs?: number }) => Promise<readonly RunningProcessInfo[]>;
@@ -45,6 +47,25 @@ async function waitForDesktopExit(detect: BoundedDetectFn, deadline: number): Pr
     if (remaining <= 0) return false;
     const running = await safeDetect(detect, remaining);
     if (running !== null && !running.some((proc) => proc.kind === 'antigravity-app')) {
+      return true;
+    }
+    const sleepMs = Math.min(POLL_INTERVAL_MS, remainingBudgetMs(deadline));
+    if (sleepMs <= 0) return false;
+    await sleep(sleepMs);
+  }
+}
+
+async function waitForNewWindowsApp(
+  detect: BoundedDetectFn,
+  previousPids: ReadonlySet<number>,
+  timeoutMs: number,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (true) {
+    const remaining = remainingBudgetMs(deadline);
+    if (remaining <= 0) return false;
+    const live = await safeDetect(detect, remaining);
+    if (live !== null && live.some((proc) => proc.kind === 'antigravity-app' && !previousPids.has(proc.pid))) {
       return true;
     }
     const sleepMs = Math.min(POLL_INTERVAL_MS, remainingBudgetMs(deadline));
@@ -181,20 +202,64 @@ export async function restartDesktopAppGracefully(
     return { restarted: true, reason: 'Gracefully restarted Antigravity desktop app.' };
   }
 
-  const verifiedWin = await verifyMatchingAppPids(detect, appProcs, remainingBudgetMs(deadline));
+  const capturePath =
+    options.captureWindowsAppPath ??
+    ((procs: readonly RunningProcessInfo[]) => captureWindowsAntigravityExecutablePath(procs, { runCommand }));
+  let executablePath: string | null = null;
+  try {
+    executablePath = await capturePath(appProcs);
+  } catch {
+    executablePath = null;
+  }
+
+  const closeDeadlineWin = Date.now() + waitMs;
+  const verifiedWin = await verifyMatchingAppPids(detect, appProcs, remainingBudgetMs(closeDeadlineWin));
   for (const proc of verifiedWin) {
-    const killBudget = remainingBudgetMs(deadline);
+    const killBudget = remainingBudgetMs(closeDeadlineWin);
     if (killBudget <= 0) break;
     await runCommand('taskkill', ['/PID', String(proc.pid)], { timeoutMs: killBudget }).catch(() => undefined);
   }
-  const exited = await waitForDesktopExit(detect, deadline);
+  const exited = await waitForDesktopExit(detect, closeDeadlineWin);
   if (!exited) {
     return {
       restarted: false,
       reason: 'Antigravity desktop app did not exit gracefully; skipped force termination. Restart it manually.',
     };
   }
-  return { restarted: false, reason: 'Closed Antigravity desktop app gracefully; please reopen it from Start Menu.' };
+  if (executablePath === null) {
+    return {
+      restarted: false,
+      reason: 'Could not capture the Antigravity App executable path; reopen it from the Windows Start Menu.',
+    };
+  }
+  let relaunch: { readonly ok: boolean; readonly error?: string };
+  try {
+    relaunch = await (options.relaunchWindowsApp ?? spawnDetachedWindowsApp)(executablePath);
+  } catch (err: unknown) {
+    const detail = sanitizeDiagnosticText(err instanceof Error ? err.message : String(err), 'relaunch failed');
+    return {
+      restarted: false,
+      reason: `Failed to relaunch Antigravity App: ${detail}; reopen it from the Windows Start Menu.`,
+    };
+  }
+  if (!relaunch.ok) {
+    const detail = sanitizeDiagnosticText(relaunch.error ?? '', 'spawn failed');
+    return {
+      restarted: false,
+      reason: `Failed to relaunch Antigravity App: ${detail}; reopen it from the Windows Start Menu.`,
+    };
+  }
+  const verifyBudget = Math.min(WINDOWS_VERIFY_TIMEOUT_MS, Math.max(POLL_INTERVAL_MS, waitMs));
+  const oldPids = new Set(appProcs.map((proc) => proc.pid));
+  const newProcessVerified = await waitForNewWindowsApp(detect, oldPids, verifyBudget);
+  if (!newProcessVerified) {
+    return {
+      restarted: false,
+      reason:
+        'Relaunched Antigravity App but did not detect a new running process; reopen it from the Windows Start Menu.',
+    };
+  }
+  return { restarted: true, reason: 'Closed and reopened Antigravity desktop app.' };
 }
 
 export async function restartAgyServerGracefully(

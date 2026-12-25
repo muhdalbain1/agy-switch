@@ -32,26 +32,44 @@ export function formatAppRestartReason(
   const closedGracefully = /closed antigravity desktop app gracefully/i.test(reason);
   const didNotExit = /did not exit gracefully|skipped force termination/i.test(reason);
   const notRunning = /desktop app is not running/i.test(reason);
+  const captureFailed = /could not capture .*executable path/i.test(reason);
+  const relaunchFailed = reason.toLowerCase().includes('failed to relaunch antigravity');
+  const verifyFailed = /did not detect a new .*process/i.test(reason);
   if (locale === 'en') {
     if (!windows) return reason;
-    if (closedGracefully) return 'Closed Antigravity App only; reopen it from the Windows Start Menu.';
+    if (captureFailed) {
+      return 'Could not locate the Antigravity App executable. Reopen Antigravity App from the Windows Start Menu.';
+    }
+    if (relaunchFailed) {
+      return 'Could not relaunch Antigravity App automatically. Reopen it from the Windows Start Menu.';
+    }
+    if (verifyFailed) {
+      return 'Could not verify the relaunched Antigravity App process. Reopen Antigravity App from the Windows Start Menu.';
+    }
+    if (closedGracefully) return 'Closed Antigravity App; reopen it from the Windows Start Menu.';
     if (didNotExit) {
-      return 'Antigravity App did not close cleanly. Close Antigravity App only, then reopen it from the Windows Start Menu.';
+      return 'Antigravity App did not close cleanly. Close it, then reopen it from the Windows Start Menu.';
     }
     if (notRunning || !processes.some((p) => p.kind === 'antigravity-app')) {
       return 'No running Antigravity App detected; open it from the Windows Start Menu when needed.';
     }
-    return `Close Antigravity App only and reopen it from the Windows Start Menu. ${reason}`;
+    return `Could not complete automatic Antigravity App reopen. Reopen it from the Windows Start Menu. ${reason}`;
   }
   if (windows) {
-    if (closedGracefully) return '已仅关闭 Antigravity App，请从 Windows 开始菜单重新打开。';
+    if (captureFailed)
+      return '未能获取 Antigravity App 可执行文件路径。请从 Windows 开始菜单重新打开 Antigravity App。';
+    if (relaunchFailed) return '未能自动重新打开 Antigravity App。请从 Windows 开始菜单重新打开。';
+    if (verifyFailed) {
+      return '未能确认重新打开的 Antigravity App 进程正在运行。请从 Windows 开始菜单重新打开 Antigravity App。';
+    }
+    if (closedGracefully) return '已关闭 Antigravity App，请从 Windows 开始菜单重新打开。';
     if (didNotExit) {
-      return 'Antigravity App 未能正常关闭。请仅关闭 Antigravity App，然后从 Windows 开始菜单重新打开。';
+      return 'Antigravity App 未能正常关闭。请先关闭，再从 Windows 开始菜单重新打开。';
     }
     if (notRunning || !processes.some((p) => p.kind === 'antigravity-app')) {
       return '未检测到正在运行的 Antigravity App，请从 Windows 开始菜单重新打开。';
     }
-    return `请仅关闭 Antigravity App，并从 Windows 开始菜单重新打开。系统提示：${reason}`;
+    return `未能自动重新打开 Antigravity App。请从 Windows 开始菜单重新打开。系统提示：${reason}`;
   }
   if (!processes.some((p) => p.kind === 'antigravity-app')) {
     return '未检测到正在运行的 Antigravity 桌面端，请手动打开。';
