@@ -23,12 +23,14 @@ export interface TuiIo {
   readonly color: boolean;
   readonly env?: NodeJS.ProcessEnv;
   readonly locale?: CliLocale;
+  readonly platform?: NodeJS.Platform;
 }
 
 export async function runInteractiveTui(service: AccountSwitcherService, io: TuiIo): Promise<number> {
   const env = io.env ?? process.env;
   const locale = io.locale ?? 'en';
-  const t = getTuiMessages(locale);
+  const platform = io.platform ?? process.platform;
+  const t = getTuiMessages(locale, platform);
   const reducedMotion = isReducedMotion(env, io.color);
   const logoMode = detectTerminalLogoMode({ color: io.color, env });
   const surface = createTerminalSurface(io.stdout, { useAltScreen: true });
@@ -117,7 +119,7 @@ export async function runInteractiveTui(service: AccountSwitcherService, io: Tui
     };
     const columns = typeof io.stdout.columns === 'number' && io.stdout.columns > 0 ? io.stdout.columns : 80;
     const rows = typeof io.stdout.rows === 'number' && io.stdout.rows > 0 ? io.stdout.rows : 24;
-    const viewport: TuiViewport = { columns, rows, color: io.color, logoMode, locale };
+    const viewport: TuiViewport = { columns, rows, color: io.color, logoMode, locale, platform };
     const frame = layoutTuiFrame(state, viewport);
     interactive = frame.interactive;
     surface.paint(frame.lines, interactive ? getTuiLogoPlacement(viewport) : null);
@@ -202,6 +204,7 @@ export async function runInteractiveTui(service: AccountSwitcherService, io: Tui
   const actions = createTuiActions({
     service,
     locale,
+    platform,
     getList: () => list,
     setRunningProcesses: (procs) => {
       runningProcesses = procs;

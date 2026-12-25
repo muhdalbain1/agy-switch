@@ -33,6 +33,7 @@ export interface FormatStyle {
   readonly color: boolean;
   readonly logoMode?: TerminalLogoMode;
   readonly locale?: CliLocale;
+  readonly platform?: NodeJS.Platform;
 }
 
 export function formatShortTimestamp(iso: string | null): string {
@@ -159,6 +160,7 @@ export function formatSwitchResult(
   nowMs: number = Date.now(),
 ): string {
   const locale = style.locale ?? 'en';
+  const platform = style.platform ?? process.platform;
   const c = getCliMessages(locale);
   const tag = success(GLYPH.ok, style.color);
   const lines: string[] = [];
@@ -185,17 +187,23 @@ export function formatSwitchResult(
     lines.push(muted(c.switchAutoSyncedPrev(result.previousAccount.alias), style.color));
   }
   if (result.appRestarted) {
-    lines.push(muted(c.switchRestartedApp, style.color));
+    const appRestartedLine =
+      platform === 'win32'
+        ? locale === 'zh'
+          ? '  已仅关闭 Antigravity App，请从 Windows 开始菜单重新打开。'
+          : '  Closed Antigravity App only; reopen it from the Windows Start Menu.'
+        : c.switchRestartedApp;
+    lines.push(muted(appRestartedLine, style.color));
   } else if (result.appRestartReason !== undefined) {
     lines.push(
-      `  ${warning(GLYPH.warn, style.color)} ${formatAppRestartReason(result.appRestartReason, result.runningProcesses, locale)}`,
+      `  ${warning(GLYPH.warn, style.color)} ${formatAppRestartReason(result.appRestartReason, result.runningProcesses, locale, platform)}`,
     );
   }
   if (result.serverRestarted) {
     lines.push(muted(c.switchRestartedServer, style.color));
   } else if (result.serverRestartReason !== undefined) {
     lines.push(
-      `  ${warning(GLYPH.warn, style.color)} ${formatServerRestartReason(result.serverRestartReason, result.runningProcesses, locale)}`,
+      `  ${warning(GLYPH.warn, style.color)} ${formatServerRestartReason(result.serverRestartReason, result.runningProcesses, locale, platform)}`,
     );
   }
   const desktopHandled = result.appRestarted || result.appRestartReason !== undefined;

@@ -79,6 +79,7 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
   const stdout = deps.stdout ?? process.stdout;
   const stderr = deps.stderr ?? process.stderr;
   const env = deps.env ?? process.env;
+  const platform = deps.platform ?? process.platform;
   const isTTY =
     deps.isTTY ?? (Boolean((stdout as NodeJS.WriteStream).isTTY) && Boolean((stdin as NodeJS.ReadStream).isTTY));
 
@@ -119,6 +120,7 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
           color,
           env,
           locale,
+          platform,
         });
       }
       const list = await service.listAccounts();
@@ -299,7 +301,7 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
                 }
               : undefined,
           onPhase: (phase, detail) => {
-            spinner.update(formatSwitchPhaseText(phase, detail, locale));
+            spinner.update(formatSwitchPhaseText(phase, detail, locale, platform));
           },
         });
         spinner.stop();
@@ -344,7 +346,7 @@ export async function runCli(argv: readonly string[], deps: CliRuntimeDeps = {})
           };
           writeJson(stdout, jsonPayload);
         } else {
-          stdout.write(formatSwitchResult(finalResult, { color, locale }));
+          stdout.write(formatSwitchResult(finalResult, { color, locale, platform }));
           if (quotaError !== null) {
             stdout.write(`  ${warning(GLYPH.warn, color)} ${c.switchQuotaRefreshFailed(quotaError)}\n`);
           }
