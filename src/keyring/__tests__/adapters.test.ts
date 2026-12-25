@@ -294,7 +294,7 @@ void describe('Windows keyring adapter', () => {
     const calls: RecordedCall[] = [];
     const runner: CommandRunner = (command, args, options?: CommandRunOptions) => {
       calls.push({ command, args, stdin: options?.stdin });
-      if (options?.stdin?.includes('[AgySwitchCredInterop]::CredWrite(')) {
+      if (options?.stdin?.includes('[AgySwitchCredInterop]::CredWriteWithError(')) {
         return Promise.resolve({ code: 0, stdout: 'OK\n', stderr: '' });
       }
       const b64 = Buffer.from('{"token":{"refresh_token":"win-rt"}}', 'utf8').toString('base64');
@@ -325,7 +325,8 @@ void describe('Windows keyring adapter', () => {
 
     const keyring = createWindowsKeyring({ runCommand: runner });
     assert.equal(await keyring.get('gemini', 'antigravity'), null);
-    assert.equal(scripts[0]?.includes('GetLastWin32Error()'), true);
+    assert.equal(scripts[0]?.includes('::CredReadWithError('), true);
+    assert.equal(scripts[0]?.includes(']::GetLastWin32Error('), false);
     assert.equal(scripts[0]?.includes('1168'), true);
 
     mode = 'empty';

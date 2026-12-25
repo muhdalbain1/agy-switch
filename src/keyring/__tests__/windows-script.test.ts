@@ -11,13 +11,28 @@ function createRecordingRunner(scripts: string[]): CommandRunner {
     let stdout = 'OK\n';
     if (stdin.includes('agy-switch-health-probe')) {
       stdout = 'HEALTH_PROBE_NOT_FOUND\n';
-    } else if (stdin.includes('::CredRead(')) {
+    } else if (stdin.includes('::CredReadWithError(')) {
       stdout = 'NOT_FOUND\n';
-    } else if (stdin.includes('::CredDelete(') && !stdin.includes('$failed')) {
+    } else if (stdin.includes('::CredDeleteWithError(') && !stdin.includes('$failed')) {
       stdout = 'NOT_FOUND\n';
     }
     return Promise.resolve({ code: 0, stdout, stderr: '' });
   };
+}
+
+function assertCsharpErrorCaptureWrappers(script: string): void {
+  assert.match(
+    script,
+    /public static bool CredReadWithError\([\s\S]*?bool ok = CredRead\([^;]+;\s*int lastError = Marshal\.GetLastWin32Error\(\);\s*error = ok \? 0 : lastError;\s*return ok;/,
+  );
+  assert.match(
+    script,
+    /public static bool CredWriteWithError\([\s\S]*?bool ok = CredWrite\([^;]+;\s*int lastError = Marshal\.GetLastWin32Error\(\);\s*error = ok \? 0 : lastError;\s*return ok;/,
+  );
+  assert.match(
+    script,
+    /public static bool CredDeleteWithError\([\s\S]*?bool ok = CredDelete\([^;]+;\s*int lastError = Marshal\.GetLastWin32Error\(\);\s*error = ok \? 0 : lastError;\s*return ok;/,
+  );
 }
 
 void describe('Windows PowerShell stdin scripts', () => {
@@ -28,9 +43,7 @@ void describe('Windows PowerShell stdin scripts', () => {
     assert.equal(await keyring.get('gemini', 'antigravity'), null);
     await keyring.set('gemini', 'antigravity', 'dummy-secret-value');
     assert.equal(await keyring.delete('gemini', 'antigravity'), false);
-    const deleteMany = keyring.deleteMany;
-    assert.ok(deleteMany);
-    await deleteMany('gemini', ['dummy-one', 'dummy-two']);
+    await keyring.deleteMany?.('gemini', ['dummy-one', 'dummy-two']);
     const health = await keyring.checkHealth();
 
     assert.equal(health.ok, true);
@@ -40,25 +53,55 @@ void describe('Windows PowerShell stdin scripts', () => {
     }
   });
 
-  void it('captures CredRead success and Win32 error immediately before branching in get and checkHealth', async () => {
+  void it('captures Win32 errors inside C# wrappers and never calls GetLastWin32Error from PowerShell', async () => {
     const scripts: string[] = [];
     const keyring = createWindowsKeyring({ runCommand: createRecordingRunner(scripts) });
 
     assert.equal(await keyring.get('gemini', 'antigravity'), null);
+    await keyring.set('gemini', 'antigravity', 'dummy-secret-value');
+    assert.equal(await keyring.delete('gemini', 'antigravity'), false);
+    await keyring.deleteMany?.('gemini', ['dummy-one', 'dummy-two']);
     assert.equal((await keyring.checkHealth()).ok, true);
 
-    for (const script of scripts) {
-      assert.match(
-        script,
-        /\$ok = \[AgySwitchCredInterop\]::CredRead\([^\n]+\)\n\$err = \[System\.Runtime\.InteropServices\.Marshal\]::GetLastWin32Error\(\)/,
+    assert.equal(scripts.length, 5);
+    for (const [index, script] of scripts.entries()) {
+      assertCsharpErrorCaptureWrappers(script);
+      assert.equal(script.includes('$err = 0'), true, `script ${index} must initialize $err`);
+      assert.equal(
+        script.includes(']::GetLastWin32Error('),
+        false,
+        `script ${index} must not read Win32 errors from PowerShell`,
       );
     }
+
     const getScript = scripts[0] ?? '';
+    assert.match(
+      getScript,
+      /\$ok = \[AgySwitchCredInterop\]::CredReadWithError\('gemini:antigravity', 1, 0, \[ref\]\$ptr, \[ref\]\$err\)/,
+    );
     assert.match(getScript, /else \{\n  if \(\$err -eq 1168\) \{\n    Write-Output 'NOT_FOUND'/);
-    assert.equal(getScript.includes('Write-Output'), true);
     assert.equal((getScript.match(/Write-Output/g) ?? []).length, 2);
 
-    const healthScript = scripts[1] ?? '';
+    const setScript = scripts[1] ?? '';
+    assert.match(setScript, /\$ok = \[AgySwitchCredInterop\]::CredWriteWithError\(\[ref\]\$cred, 0, \[ref\]\$err\)/);
+
+    const deleteScript = scripts[2] ?? '';
+    assert.match(
+      deleteScript,
+      /\$ok = \[AgySwitchCredInterop\]::CredDeleteWithError\('gemini:antigravity', 1, 0, \[ref\]\$err\)/,
+    );
+
+    const deleteManyScript = scripts[3] ?? '';
+    assert.match(
+      deleteManyScript,
+      /\$ok = \[AgySwitchCredInterop\]::CredDeleteWithError\(\$target, 1, 0, \[ref\]\$err\)/,
+    );
+
+    const healthScript = scripts[4] ?? '';
+    assert.match(
+      healthScript,
+      /\$ok = \[AgySwitchCredInterop\]::CredReadWithError\('agy-switch-health-probe', 1, 0, \[ref\]\$ptr, \[ref\]\$err\)/,
+    );
     assert.match(healthScript, /else \{\n  if \(\$err -eq 1168\) \{\n    Write-Output 'HEALTH_PROBE_NOT_FOUND'/);
     assert.equal(healthScript.includes("Write-Output 'HEALTH_PROBE_UNEXPECTED_FOUND'"), true);
     assert.equal((healthScript.match(/Write-Output/g) ?? []).length, 2);

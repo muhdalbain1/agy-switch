@@ -22,15 +22,42 @@ public static class AgySwitchCredInterop {
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  public static extern bool CredRead(string target, uint type, uint flags, out IntPtr credentialPtr);
+  private static extern bool CredRead(string target, uint type, uint flags, out IntPtr credentialPtr);
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  public static extern bool CredWrite(ref CREDENTIAL credential, uint flags);
+  private static extern bool CredWrite(ref CREDENTIAL credential, uint flags);
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  public static extern bool CredDelete(string target, uint type, uint flags);
+  private static extern bool CredDelete(string target, uint type, uint flags);
+
+  public static bool CredReadWithError(
+    string target,
+    uint type,
+    uint flags,
+    out IntPtr credentialPtr,
+    out int error
+  ) {
+    bool ok = CredRead(target, type, flags, out credentialPtr);
+    int lastError = Marshal.GetLastWin32Error();
+    error = ok ? 0 : lastError;
+    return ok;
+  }
+
+  public static bool CredWriteWithError(ref CREDENTIAL credential, uint flags, out int error) {
+    bool ok = CredWrite(ref credential, flags);
+    int lastError = Marshal.GetLastWin32Error();
+    error = ok ? 0 : lastError;
+    return ok;
+  }
+
+  public static bool CredDeleteWithError(string target, uint type, uint flags, out int error) {
+    bool ok = CredDelete(target, type, flags);
+    int lastError = Marshal.GetLastWin32Error();
+    error = ok ? 0 : lastError;
+    return ok;
+  }
 
   [DllImport("advapi32.dll", SetLastError = false)]
   public static extern void CredFree(IntPtr buffer);
@@ -38,8 +65,8 @@ public static class AgySwitchCredInterop {
 `;function buildTargetName(service,account){if(!SAFE_WIN_NAME_RE.test(service)||!SAFE_WIN_NAME_RE.test(account))throw Error(`Unsafe Windows Credential Manager service/account identifier.`);return`${service}:${account}`}function wrapPowerShell(body){return`${[`$ErrorActionPreference = 'Stop'`,`$def = @'\n${WIN_CRED_CSHARP}\n'@`,``,`if (-not ([System.Management.Automation.PSTypeName]'AgySwitchCredInterop').Type) { Add-Type -TypeDefinition $def }`,``,body.trim()].join(`
 `)}\n\n`}function createWindowsKeyring(options={}){let runCommand=options.runCommand??defaultCommandRunner,execPs=script=>runCommand(POWERSHELL_BIN,[`-NoProfile`,`-NonInteractive`,`-Command`,`-`],{stdin:script});return{platform:`win32`,async get(service,account){let script=wrapPowerShell(`
 $ptr = [IntPtr]::Zero
-$ok = [AgySwitchCredInterop]::CredRead('${buildTargetName(service,account)}', 1, 0, [ref]$ptr)
-$err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+$err = 0
+$ok = [AgySwitchCredInterop]::CredReadWithError('${buildTargetName(service,account)}', 1, 0, [ref]$ptr, [ref]$err)
 if ($ok) {
   if ($ptr -eq [IntPtr]::Zero) {
     throw 'CredRead returned a null credential pointer.'
@@ -75,8 +102,7 @@ try {
   $cred.CredentialBlobSize = [uint32]$bytes.Length
   $cred.CredentialBlob = $blobPtr
   $cred.Persist = 2
-  $ok = [AgySwitchCredInterop]::CredWrite([ref]$cred, 0)
-  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+  $ok = [AgySwitchCredInterop]::CredWriteWithError([ref]$cred, 0, [ref]$err)
 } finally {
   [System.Runtime.InteropServices.Marshal]::FreeHGlobal($blobPtr)
 }
@@ -86,8 +112,8 @@ if ($ok) {
   throw ('CredWrite failed with Win32 error ' + $err)
 }
 `),res=await execPs(script);if(res.code!==0||!res.stdout.includes(`OK`)){let win32Match=/CredWrite failed with Win32 error (\d+)/i.exec(res.stderr),detail=win32Match===null?`exit ${res.code}`:`CredWrite failed with Win32 error ${win32Match[1]}`;throw Error(`Windows Credential Manager write failed (exit ${res.code}): ${detail}`)}},async delete(service,account){let script=wrapPowerShell(`
-$ok = [AgySwitchCredInterop]::CredDelete('${buildTargetName(service,account)}', 1, 0)
-$err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+$err = 0
+$ok = [AgySwitchCredInterop]::CredDeleteWithError('${buildTargetName(service,account)}', 1, 0, [ref]$err)
 if ($ok) {
   Write-Output 'DELETED'
 } else {
@@ -99,12 +125,12 @@ if ($ok) {
 }
 `),res=await execPs(script);if(res.code!==0){let detail=sanitizeDiagnosticText(res.stderr,`exit ${res.code}`);throw Error(`Windows Credential Manager delete failed (exit ${res.code}): ${detail}`)}return res.stdout.includes(`DELETED`)},async deleteMany(service,accounts){if(accounts.length===0)return;let script=wrapPowerShell(`
 $failed = $null
+$err = 0
 foreach ($target in @(
 ${accounts.map(account=>`'${buildTargetName(service,account)}'`).join(`,
 `)}
 )) {
-  $ok = [AgySwitchCredInterop]::CredDelete($target, 1, 0)
-  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+  $ok = [AgySwitchCredInterop]::CredDeleteWithError($target, 1, 0, [ref]$err)
   if (-not $ok -and $err -ne 1168) {
     $failed = $err
   }
@@ -113,8 +139,8 @@ ${accounts.map(account=>`'${buildTargetName(service,account)}'`).join(`,
 if ($null -eq $failed) { Write-Output 'OK' } else { Write-Output "ERROR:$failed" }
 `),res=await execPs(script);if(res.code!==0||res.stdout.trim()!==`OK`||res.stderr.trim().length>0){let errorCode=/^ERROR:(\d+)$/.exec(res.stdout.trim())?.[1],detail=errorCode===void 0?`exit ${res.code}`:`Win32 error ${errorCode}`;throw Error(`Windows Credential Manager batch delete failed (${detail}).`)}},async checkHealth(){try{let script=wrapPowerShell(`
 $ptr = [IntPtr]::Zero
-$ok = [AgySwitchCredInterop]::CredRead('${HEALTH_PROBE_TARGET}', 1, 0, [ref]$ptr)
-$err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+$err = 0
+$ok = [AgySwitchCredInterop]::CredReadWithError('${HEALTH_PROBE_TARGET}', 1, 0, [ref]$ptr, [ref]$err)
 if ($ok) {
   if ($ptr -ne [IntPtr]::Zero) {
     [AgySwitchCredInterop]::CredFree($ptr)

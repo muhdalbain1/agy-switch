@@ -33,11 +33,12 @@ void describe('Windows keyring health probe', () => {
     assert.equal(calls[0]?.command, 'powershell.exe');
     assert.equal(calls[0]?.args.join(' ').includes('agy-switch-health-probe'), false);
     assert.equal(stdin.includes('AgySwitchCredInterop'), true);
-    assert.equal(stdin.includes('CredRead'), true);
+    assert.equal(stdin.includes('::CredReadWithError('), true);
     assert.equal(stdin.includes("'agy-switch-health-probe'"), true);
     assert.equal(stdin.includes('1168'), true);
-    assert.equal(stdin.includes('::CredWrite('), false);
-    assert.equal(stdin.includes('::CredDelete('), false);
+    assert.equal(stdin.includes('::CredWriteWithError('), false);
+    assert.equal(stdin.includes('::CredDeleteWithError('), false);
+    assert.equal(stdin.includes(']::GetLastWin32Error('), false);
   });
 
   void it('returns unhealthy when PowerShell exits non-zero', async () => {

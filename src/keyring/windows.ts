@@ -30,15 +30,42 @@ public static class AgySwitchCredInterop {
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  public static extern bool CredRead(string target, uint type, uint flags, out IntPtr credentialPtr);
+  private static extern bool CredRead(string target, uint type, uint flags, out IntPtr credentialPtr);
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  public static extern bool CredWrite(ref CREDENTIAL credential, uint flags);
+  private static extern bool CredWrite(ref CREDENTIAL credential, uint flags);
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
   [return: MarshalAs(UnmanagedType.Bool)]
-  public static extern bool CredDelete(string target, uint type, uint flags);
+  private static extern bool CredDelete(string target, uint type, uint flags);
+
+  public static bool CredReadWithError(
+    string target,
+    uint type,
+    uint flags,
+    out IntPtr credentialPtr,
+    out int error
+  ) {
+    bool ok = CredRead(target, type, flags, out credentialPtr);
+    int lastError = Marshal.GetLastWin32Error();
+    error = ok ? 0 : lastError;
+    return ok;
+  }
+
+  public static bool CredWriteWithError(ref CREDENTIAL credential, uint flags, out int error) {
+    bool ok = CredWrite(ref credential, flags);
+    int lastError = Marshal.GetLastWin32Error();
+    error = ok ? 0 : lastError;
+    return ok;
+  }
+
+  public static bool CredDeleteWithError(string target, uint type, uint flags, out int error) {
+    bool ok = CredDelete(target, type, flags);
+    int lastError = Marshal.GetLastWin32Error();
+    error = ok ? 0 : lastError;
+    return ok;
+  }
 
   [DllImport("advapi32.dll", SetLastError = false)]
   public static extern void CredFree(IntPtr buffer);
@@ -79,8 +106,8 @@ export function createWindowsKeyring(options: WindowsKeyringOptions = {}): Keyri
       const target = buildTargetName(service, account);
       const script = wrapPowerShell(`
 $ptr = [IntPtr]::Zero
-$ok = [AgySwitchCredInterop]::CredRead('${target}', 1, 0, [ref]$ptr)
-$err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+$err = 0
+$ok = [AgySwitchCredInterop]::CredReadWithError('${target}', 1, 0, [ref]$ptr, [ref]$err)
 if ($ok) {
   if ($ptr -eq [IntPtr]::Zero) {
     throw 'CredRead returned a null credential pointer.'
@@ -133,8 +160,7 @@ try {
   $cred.CredentialBlobSize = [uint32]$bytes.Length
   $cred.CredentialBlob = $blobPtr
   $cred.Persist = 2
-  $ok = [AgySwitchCredInterop]::CredWrite([ref]$cred, 0)
-  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+  $ok = [AgySwitchCredInterop]::CredWriteWithError([ref]$cred, 0, [ref]$err)
 } finally {
   [System.Runtime.InteropServices.Marshal]::FreeHGlobal($blobPtr)
 }
@@ -155,8 +181,8 @@ if ($ok) {
     async delete(service: string, account: string): Promise<boolean> {
       const target = buildTargetName(service, account);
       const script = wrapPowerShell(`
-$ok = [AgySwitchCredInterop]::CredDelete('${target}', 1, 0)
-$err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+$err = 0
+$ok = [AgySwitchCredInterop]::CredDeleteWithError('${target}', 1, 0, [ref]$err)
 if ($ok) {
   Write-Output 'DELETED'
 } else {
@@ -180,11 +206,11 @@ if ($ok) {
       const targets = accounts.map((account) => `'${buildTargetName(service, account)}'`).join(',\n');
       const script = wrapPowerShell(`
 $failed = $null
+$err = 0
 foreach ($target in @(
 ${targets}
 )) {
-  $ok = [AgySwitchCredInterop]::CredDelete($target, 1, 0)
-  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+  $ok = [AgySwitchCredInterop]::CredDeleteWithError($target, 1, 0, [ref]$err)
   if (-not $ok -and $err -ne 1168) {
     $failed = $err
   }
@@ -204,8 +230,8 @@ if ($null -eq $failed) { Write-Output 'OK' } else { Write-Output "ERROR:$failed"
       try {
         const script = wrapPowerShell(`
 $ptr = [IntPtr]::Zero
-$ok = [AgySwitchCredInterop]::CredRead('${HEALTH_PROBE_TARGET}', 1, 0, [ref]$ptr)
-$err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+$err = 0
+$ok = [AgySwitchCredInterop]::CredReadWithError('${HEALTH_PROBE_TARGET}', 1, 0, [ref]$ptr, [ref]$err)
 if ($ok) {
   if ($ptr -ne [IntPtr]::Zero) {
     [AgySwitchCredInterop]::CredFree($ptr)
