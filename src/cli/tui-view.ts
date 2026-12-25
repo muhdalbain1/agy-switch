@@ -118,6 +118,7 @@ export interface TuiViewport {
   readonly color: boolean;
   readonly logoMode?: TerminalLogoMode;
   readonly locale?: CliLocale;
+  readonly platform?: NodeJS.Platform;
 }
 
 export function getTuiLogoPlacement(viewport: TuiViewport): TerminalLogoPlacement | null {
@@ -138,6 +139,7 @@ export interface TuiRenderContext {
   readonly cols: number;
   readonly color: boolean;
   readonly locale: CliLocale;
+  readonly platform: NodeJS.Platform;
   readonly t: TuiMessages;
 }
 
@@ -285,7 +287,8 @@ export function layoutTuiFrame(state: TuiViewState, viewport: TuiViewport): TuiF
   const cols = Math.max(36, viewport.columns);
   const { color } = viewport;
   const locale = viewport.locale ?? 'en';
-  const t = getTuiMessages(locale);
+  const platform = viewport.platform ?? process.platform;
+  const t = getTuiMessages(locale, platform);
   const topCorner = muted(GLYPH.railTop, color);
   const r = rail(color);
 
@@ -308,7 +311,7 @@ export function layoutTuiFrame(state: TuiViewState, viewport: TuiViewport): TuiF
     });
   }
 
-  const ctx: TuiRenderContext = { state, cols, color, locale, t };
+  const ctx: TuiRenderContext = { state, cols, color, locale, platform, t };
   const drawer = renderDrawer(ctx);
   const footer = renderFooter(ctx);
   const { rows } = viewport;

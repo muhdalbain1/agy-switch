@@ -18,6 +18,7 @@ import { GLYPH, maskEmail } from './ui-tokens.ts';
 export interface TuiSessionContext {
   readonly service: AccountSwitcherService;
   readonly locale?: CliLocale;
+  readonly platform?: NodeJS.Platform;
   getList(): ListAccountsResult;
   setRunningProcesses(procs: readonly RunningProcessInfo[]): void;
   getMode(): TuiMode;
@@ -71,7 +72,8 @@ export interface ProcessProbeOutcome {
 
 export function createTuiActions(ctx: TuiSessionContext): TuiActions {
   const locale = ctx.locale ?? 'en';
-  const t = getTuiMessages(locale);
+  const platform = ctx.platform ?? process.platform;
+  const t = getTuiMessages(locale, platform);
   let quotaAbort: AbortController | null = null;
   let quotaGen = 0;
   let probeInFlight = false;
@@ -228,13 +230,15 @@ export function createTuiActions(ctx: TuiSessionContext): TuiActions {
       const restartReasons: string[] = [];
       if (result.appRestartReason !== undefined) {
         restartReasons.push(
-          t.toastAppRestartReason(formatAppRestartReason(result.appRestartReason, result.runningProcesses, locale)),
+          t.toastAppRestartReason(
+            formatAppRestartReason(result.appRestartReason, result.runningProcesses, locale, platform),
+          ),
         );
       }
       if (result.serverRestartReason !== undefined) {
         restartReasons.push(
           t.toastServerRestartReason(
-            formatServerRestartReason(result.serverRestartReason, result.runningProcesses, locale),
+            formatServerRestartReason(result.serverRestartReason, result.runningProcesses, locale, platform),
           ),
         );
       }

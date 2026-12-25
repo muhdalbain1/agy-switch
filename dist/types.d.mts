@@ -328,6 +328,7 @@ export interface CliRuntimeDeps {
 	readonly stderr?: NodeJS.WritableStream;
 	readonly isTTY?: boolean;
 	readonly env?: NodeJS.ProcessEnv;
+	readonly platform?: NodeJS.Platform;
 	readonly keyring?: KeyringBackend;
 	readonly service?: AccountSwitcherService;
 	readonly runDoctorFn?: () => Promise<DoctorReport>;

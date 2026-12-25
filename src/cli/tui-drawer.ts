@@ -30,7 +30,7 @@ export function formatProcessSummary(
   if (probeFailed === true) return t.processProbeUnknown;
   const labels: string[] = [];
   if (procs.some((p) => p.kind === 'antigravity-app')) {
-    labels.push('Antigravity.app');
+    labels.push(t.processAppLabel);
   }
   const serverProcs = procs.filter((p) => p.kind === 'agy-server');
   if (serverProcs.length > 0) {
@@ -85,7 +85,11 @@ function drawerContent(ctx: TuiRenderContext): string[] {
     return details.length > 0 ? details : wrap(t.notSignedIn);
   }
   if (mode.kind === 'idle') return state.toast === null ? [] : renderToast(state.toast, color, width);
-  if (mode.kind === 'working') return [`${spin(ctx)} ${strong(mode.label, color)}`];
+  if (mode.kind === 'working') {
+    const labelLines = wrapText(stripTerminalControlChars(mode.label), Math.max(1, width - 2));
+    if (labelLines.length === 0) return [`${spin(ctx)} ${strong('', color)}`];
+    return labelLines.map((line, i) => (i === 0 ? `${spin(ctx)} ${strong(line, color)}` : `  ${strong(line, color)}`));
+  }
   if (mode.kind === 'input') {
     const value = mode.value.length > 0 ? mode.value : mode.placeholder;
     const paint = mode.value.length > 0 ? strong : muted;
