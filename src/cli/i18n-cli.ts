@@ -95,7 +95,10 @@ const EN_FLAG_ROWS: readonly (readonly [string, string])[] = [
   ['-a, --alias <name>', 'Alias for save/add'],
   ['-f, --force', 'Bypass running-process guard (or remove prompt)'],
   ['    --discard-unsaved', 'Allow switching/logging out without saving an unsaved session'],
-  ['    --restart-app', 'Gracefully quit & relaunch Antigravity desktop app (macOS/Linux; close-only on Windows)'],
+  [
+    '    --restart-app',
+    'Gracefully quit & relaunch Antigravity App (macOS/Linux; close & reopen on Windows, Start Menu fallback)',
+  ],
   ['    --restart-server', 'Gracefully restart idle background agy server via official "agy server restart"'],
   ['    --quota', 'Refresh live active-account quota via official agy usage (current/use)'],
   ['    --json', 'Emit machine-readable JSON (never includes secrets)'],
@@ -124,7 +127,10 @@ const ZH_FLAG_ROWS: readonly (readonly [string, string])[] = [
   ['-a, --alias <名称>', '为 save/add 指定别名'],
   ['-f, --force', '忽略运行中进程提醒（或跳过 remove 交互确认）'],
   ['    --discard-unsaved', '允许在当前会话未保存时直接切换或登出'],
-  ['    --restart-app', '切换后优雅重启 Antigravity 桌面端（macOS/Linux 自动重启，Windows 仅优雅关闭）'],
+  [
+    '    --restart-app',
+    '切换后优雅重启 Antigravity 桌面端（macOS/Linux 自动重启；Windows 关闭并重新打开，失败时回退到开始菜单指引）',
+  ],
   ['    --restart-server', '切换后通过官方 "agy server restart" 优雅重启空闲的后台 agy server'],
   ['    --quota', '在 current/use 时通过官方 agy usage 刷新实时额度'],
   ['    --json', '输出结构化 JSON（永不含敏感凭据）'],

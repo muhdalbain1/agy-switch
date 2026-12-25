@@ -3,7 +3,7 @@ class AgySwitch < Formula
   homepage "https://github.com/ifelseboyxx/agy-switch"
   url "https://github.com/ifelseboyxx/agy-switch/releases/download/v0.4.0/agy-switch.mjs",
       using: :nounzip
-  sha256 "1dd5a471104ebd498c6622207b94c790f89308b2ae19034ea0b5e7244a4b7a95"
+  sha256 "1d06ea417c7c3aa764790380b823f8eae6f96381dce766cd5548328aaa39f098"
   license "MIT"
 
   depends_on "node"
