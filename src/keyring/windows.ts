@@ -29,12 +29,15 @@ public static class AgySwitchCredInterop {
   }
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  [return: MarshalAs(UnmanagedType.Bool)]
   public static extern bool CredRead(string target, uint type, uint flags, out IntPtr credentialPtr);
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  [return: MarshalAs(UnmanagedType.Bool)]
   public static extern bool CredWrite(ref CREDENTIAL credential, uint flags);
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  [return: MarshalAs(UnmanagedType.Bool)]
   public static extern bool CredDelete(string target, uint type, uint flags);
 
   [DllImport("advapi32.dll", SetLastError = false)]
@@ -50,12 +53,17 @@ function buildTargetName(service: string, account: string): string {
 }
 
 function wrapPowerShell(body: string): string {
-  return [
+  const script = [
     "$ErrorActionPreference = 'Stop'",
     `$def = @'\n${WIN_CRED_CSHARP}\n'@`,
+    '',
     "if (-not ([System.Management.Automation.PSTypeName]'AgySwitchCredInterop').Type) { Add-Type -TypeDefinition $def }",
-    body,
+    '',
+    body.trim(),
   ].join('\n');
+  // Windows PowerShell 5.1 `-Command -` reads stdin like an interactive prompt:
+  // a multi-line statement is only submitted after a trailing empty line.
+  return `${script}\n\n`;
 }
 
 export function createWindowsKeyring(options: WindowsKeyringOptions = {}): KeyringBackend {
@@ -71,7 +79,12 @@ export function createWindowsKeyring(options: WindowsKeyringOptions = {}): Keyri
       const target = buildTargetName(service, account);
       const script = wrapPowerShell(`
 $ptr = [IntPtr]::Zero
-if ([AgySwitchCredInterop]::CredRead('${target}', 1, 0, [ref]$ptr) -and $ptr -ne [IntPtr]::Zero) {
+$ok = [AgySwitchCredInterop]::CredRead('${target}', 1, 0, [ref]$ptr)
+$err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+if ($ok) {
+  if ($ptr -eq [IntPtr]::Zero) {
+    throw 'CredRead returned a null credential pointer.'
+  }
   try {
     $cred = [System.Runtime.InteropServices.Marshal]::PtrToStructure($ptr, [type][AgySwitchCredInterop+CREDENTIAL])
     $bytes = New-Object byte[] $cred.CredentialBlobSize
@@ -83,7 +96,6 @@ if ([AgySwitchCredInterop]::CredRead('${target}', 1, 0, [ref]$ptr) -and $ptr -ne
     [AgySwitchCredInterop]::CredFree($ptr)
   }
 } else {
-  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
   if ($err -eq 1168) {
     Write-Output 'NOT_FOUND'
   } else {
@@ -110,6 +122,8 @@ if ([AgySwitchCredInterop]::CredRead('${target}', 1, 0, [ref]$ptr) -and $ptr -ne
       const script = wrapPowerShell(`
 $bytes = [Convert]::FromBase64String('${payloadB64}')
 $blobPtr = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length)
+$ok = $false
+$err = 0
 try {
   [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $blobPtr, $bytes.Length)
   $cred = New-Object AgySwitchCredInterop+CREDENTIAL
@@ -120,12 +134,14 @@ try {
   $cred.CredentialBlob = $blobPtr
   $cred.Persist = 2
   $ok = [AgySwitchCredInterop]::CredWrite([ref]$cred, 0)
-  if (-not $ok) {
-    throw ('CredWrite failed with Win32 error ' + [System.Runtime.InteropServices.Marshal]::GetLastWin32Error())
-  }
-  Write-Output 'OK'
+  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
 } finally {
   [System.Runtime.InteropServices.Marshal]::FreeHGlobal($blobPtr)
+}
+if ($ok) {
+  Write-Output 'OK'
+} else {
+  throw ('CredWrite failed with Win32 error ' + $err)
 }
 `);
       const res = await execPs(script);
@@ -139,11 +155,16 @@ try {
     async delete(service: string, account: string): Promise<boolean> {
       const target = buildTargetName(service, account);
       const script = wrapPowerShell(`
-if ([AgySwitchCredInterop]::CredDelete('${target}', 1, 0)) {
+$ok = [AgySwitchCredInterop]::CredDelete('${target}', 1, 0)
+$err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+if ($ok) {
   Write-Output 'DELETED'
 } else {
-  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
-  if ($err -eq 1168) { Write-Output 'NOT_FOUND' } else { throw ('CredDelete failed with Win32 error ' + $err) }
+  if ($err -eq 1168) {
+    Write-Output 'NOT_FOUND'
+  } else {
+    throw ('CredDelete failed with Win32 error ' + $err)
+  }
 }
 `);
       const res = await execPs(script);
@@ -162,9 +183,10 @@ $failed = $null
 foreach ($target in @(
 ${targets}
 )) {
-  if (-not [AgySwitchCredInterop]::CredDelete($target, 1, 0)) {
-    $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
-    if ($err -ne 1168) { $failed = $err }
+  $ok = [AgySwitchCredInterop]::CredDelete($target, 1, 0)
+  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+  if (-not $ok -and $err -ne 1168) {
+    $failed = $err
   }
 }
 
@@ -182,13 +204,14 @@ if ($null -eq $failed) { Write-Output 'OK' } else { Write-Output "ERROR:$failed"
       try {
         const script = wrapPowerShell(`
 $ptr = [IntPtr]::Zero
-if ([AgySwitchCredInterop]::CredRead('${HEALTH_PROBE_TARGET}', 1, 0, [ref]$ptr)) {
+$ok = [AgySwitchCredInterop]::CredRead('${HEALTH_PROBE_TARGET}', 1, 0, [ref]$ptr)
+$err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+if ($ok) {
   if ($ptr -ne [IntPtr]::Zero) {
     [AgySwitchCredInterop]::CredFree($ptr)
   }
   Write-Output 'HEALTH_PROBE_UNEXPECTED_FOUND'
 } else {
-  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
   if ($err -eq 1168) {
     Write-Output '${HEALTH_PROBE_NOT_FOUND}'
   } else {

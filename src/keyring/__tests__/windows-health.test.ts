@@ -10,10 +10,7 @@ interface RecordedCall {
   readonly stdin?: string;
 }
 
-function createHealthRunner(
-  response: CommandResult | Error,
-  calls: RecordedCall[],
-): CommandRunner {
+function createHealthRunner(response: CommandResult | Error, calls: RecordedCall[]): CommandRunner {
   return (command, args, options?: CommandRunOptions) => {
     calls.push({ command, args, stdin: options?.stdin });
     if (response instanceof Error) return Promise.reject(response);
@@ -24,10 +21,7 @@ function createHealthRunner(
 void describe('Windows keyring health probe', () => {
   void it('reports healthy when the non-mutating CredRead probe returns ERROR_NOT_FOUND (1168)', async () => {
     const calls: RecordedCall[] = [];
-    const runner = createHealthRunner(
-      { code: 0, stdout: 'HEALTH_PROBE_NOT_FOUND\n', stderr: '' },
-      calls,
-    );
+    const runner = createHealthRunner({ code: 0, stdout: 'HEALTH_PROBE_NOT_FOUND\n', stderr: '' }, calls);
     const keyring = createWindowsKeyring({ runCommand: runner });
 
     const health = await keyring.checkHealth();
@@ -48,10 +42,7 @@ void describe('Windows keyring health probe', () => {
 
   void it('returns unhealthy when PowerShell exits non-zero', async () => {
     const calls: RecordedCall[] = [];
-    const runner = createHealthRunner(
-      { code: 1, stdout: 'HEALTH_PROBE_NOT_FOUND\n', stderr: 'script failure' },
-      calls,
-    );
+    const runner = createHealthRunner({ code: 1, stdout: 'HEALTH_PROBE_NOT_FOUND\n', stderr: 'script failure' }, calls);
     const keyring = createWindowsKeyring({ runCommand: runner });
 
     const health = await keyring.checkHealth();
@@ -62,10 +53,18 @@ void describe('Windows keyring health probe', () => {
 
   void it('returns unhealthy on unexpected stdout', async () => {
     const calls: RecordedCall[] = [];
-    const runner = createHealthRunner(
-      { code: 0, stdout: 'HEALTH_PROBE_UNEXPECTED_FOUND\n', stderr: '' },
-      calls,
-    );
+    const runner = createHealthRunner({ code: 0, stdout: 'HEALTH_PROBE_UNEXPECTED_FOUND\n', stderr: '' }, calls);
+    const keyring = createWindowsKeyring({ runCommand: runner });
+
+    const health = await keyring.checkHealth();
+
+    assert.equal(health.ok, false);
+    assert.match(health.detail, /Unexpected response/);
+  });
+
+  void it('returns unhealthy on empty stdout instead of treating it as not found', async () => {
+    const calls: RecordedCall[] = [];
+    const runner = createHealthRunner({ code: 0, stdout: '', stderr: '' }, calls);
     const keyring = createWindowsKeyring({ runCommand: runner });
 
     const health = await keyring.checkHealth();
@@ -108,10 +107,7 @@ void describe('Windows keyring health probe', () => {
   void it('returns unhealthy on timeout or rejected command without leaking error text', async () => {
     const calls: RecordedCall[] = [];
     const secret = 'health-probe-secret-must-not-leak';
-    const runner = createHealthRunner(
-      new Error(`Command timed out after 8000ms: powershell.exe ${secret}`),
-      calls,
-    );
+    const runner = createHealthRunner(new Error(`Command timed out after 8000ms: powershell.exe ${secret}`), calls);
     const keyring = createWindowsKeyring({ runCommand: runner });
 
     const health = await keyring.checkHealth();
