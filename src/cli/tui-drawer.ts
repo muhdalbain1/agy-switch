@@ -9,6 +9,7 @@ import {
   accent,
   danger,
   formatIdentity,
+  formatTuiEmail,
   muted,
   strong,
   success,
@@ -78,9 +79,14 @@ function drawerContent(ctx: TuiRenderContext): string[] {
     const { status, accounts } = list;
     const focused = accounts[state.cursor];
     const details: string[] = [];
-    if (focused !== undefined) details.push(...wrap(formatIdentity(focused.alias, focused.email)));
+    if (focused !== undefined) {
+      const focusedEmail = focused.email !== null ? formatTuiEmail(focused.email, ctx.showFullEmail) : null;
+      details.push(...wrap(formatIdentity(focused.alias, focusedEmail)));
+    }
     if (status.credential !== null && (focused === undefined || focused.id !== status.matchedAccount?.id)) {
-      details.push(...wrap(`${t.labelActive}${status.credential.email ?? t.unknownEmail}`));
+      const activeEmail =
+        status.credential.email !== null ? formatTuiEmail(status.credential.email, ctx.showFullEmail) : t.unknownEmail;
+      details.push(...wrap(`${t.labelActive}${activeEmail}`));
     }
     return details.length > 0 ? details : wrap(t.notSignedIn);
   }
@@ -100,7 +106,8 @@ function drawerContent(ctx: TuiRenderContext): string[] {
     ];
   }
   if (mode.kind === 'confirm-remove') {
-    const label = formatIdentity(mode.target.alias, mode.target.email);
+    const targetEmail = mode.target.email !== null ? formatTuiEmail(mode.target.email, ctx.showFullEmail) : null;
+    const label = formatIdentity(mode.target.alias, targetEmail);
     return [
       ...wrap(`${GLYPH.warn} ${t.confirmRemoveTitle(label)}`).map((line) => danger(line, color)),
       ...wrap(t.confirmRemoveHint).map((line) => muted(line, color)),
@@ -123,10 +130,15 @@ function drawerContent(ctx: TuiRenderContext): string[] {
 
   const lines: string[] = [];
   if (mode.kind !== 'confirm-add-running') {
-    const source =
-      mode.kind === 'confirm-switch-unsaved'
-        ? mode.activeEmail
-        : (list.status.matchedAccount?.alias ?? list.status.credential?.email);
+    let source: string | null;
+    if (mode.kind === 'confirm-switch-unsaved') {
+      source = mode.activeEmail !== null ? formatTuiEmail(mode.activeEmail, ctx.showFullEmail) : null;
+    } else if (list.status.matchedAccount !== null) {
+      source = list.status.matchedAccount.alias;
+    } else {
+      const credentialEmail = list.status.credential?.email ?? null;
+      source = credentialEmail !== null ? formatTuiEmail(credentialEmail, ctx.showFullEmail) : null;
+    }
     const route = `${source ?? t.noneAccount} ${GLYPH.arrow} ${mode.target.alias}`;
     lines.push(...wrap(route).map((line) => strong(line, color)));
   }

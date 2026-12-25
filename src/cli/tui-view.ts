@@ -23,7 +23,7 @@ import {
   accent,
   clipAnsiLine,
   formatRelativeTime,
-  maskEmail,
+  formatTuiEmail,
   muted,
   padEndVisible,
   strong,
@@ -119,6 +119,7 @@ export interface TuiViewport {
   readonly logoMode?: TerminalLogoMode;
   readonly locale?: CliLocale;
   readonly platform?: NodeJS.Platform;
+  readonly showFullEmail?: boolean;
 }
 
 export function getTuiLogoPlacement(viewport: TuiViewport): TerminalLogoPlacement | null {
@@ -141,6 +142,7 @@ export interface TuiRenderContext {
   readonly locale: CliLocale;
   readonly platform: NodeJS.Platform;
   readonly t: TuiMessages;
+  readonly showFullEmail: boolean;
 }
 
 function renderActiveStrip(ctx: TuiRenderContext): string[] {
@@ -152,7 +154,8 @@ function renderActiveStrip(ctx: TuiRenderContext): string[] {
   if (state.mode.kind === 'guided-add' && !status.signedIn) {
     lines.push(`${r}  ${muted(t.labelActive, color)}${accent(t.waitingForLogin, color)}`);
   } else if (status.signedIn && status.credential !== null) {
-    const email = status.credential.email !== null ? maskEmail(status.credential.email) : t.unknownEmail;
+    const email =
+      status.credential.email !== null ? formatTuiEmail(status.credential.email, ctx.showFullEmail) : t.unknownEmail;
     if (status.matchedAccount !== null) {
       const alias = stripTerminalControlChars(status.matchedAccount.alias);
       const idText = cols >= 64 ? `${success(alias, color)} ${muted(`<${email}>`, color)}` : success(alias, color);
@@ -208,7 +211,10 @@ function renderAccountRows(ctx: TuiRenderContext, focus: number): string[] {
     if (state.mode.kind !== 'idle') return [];
     const hint = (text: string) => wrapText(stripTerminalControlChars(text), cols - 3);
     if (status.signedIn && status.credential !== null) {
-      const email = status.credential.email !== null ? maskEmail(status.credential.email) : t.activeSessionFallback;
+      const email =
+        status.credential.email !== null
+          ? formatTuiEmail(status.credential.email, ctx.showFullEmail)
+          : t.activeSessionFallback;
       const aliasHint = state.suggestedSaveAlias ?? 'default';
       lines.push(...hint(t.emptySignedInReady(email)).map((line) => `${r}  ${line}`));
       lines.push(...hint(t.emptySignedInSaveHint(aliasHint)).map((line) => `${r}  ${accent(line, color)}`));
@@ -254,7 +260,10 @@ function renderAccountRows(ctx: TuiRenderContext, focus: number): string[] {
     const aliasRaw = padEndVisible(truncateEnd(stripTerminalControlChars(acc.alias), aliasMax), aliasMax);
     const aliasText = isActive ? success(aliasRaw, color) : focused ? strong(aliasRaw, color) : aliasRaw;
 
-    const emailPadded = padEndVisible(truncateEnd(acc.email !== null ? maskEmail(acc.email) : '-', emailMax), emailMax);
+    const emailPadded = padEndVisible(
+      truncateEnd(acc.email !== null ? formatTuiEmail(acc.email, ctx.showFullEmail) : '-', emailMax),
+      emailMax,
+    );
     const emailPart = showEmail ? `  ${focused ? emailPadded : muted(emailPadded, color)}` : '';
 
     let quotaPart = '';
@@ -311,7 +320,15 @@ export function layoutTuiFrame(state: TuiViewState, viewport: TuiViewport): TuiF
     });
   }
 
-  const ctx: TuiRenderContext = { state, cols, color, locale, platform, t };
+  const ctx: TuiRenderContext = {
+    state,
+    cols,
+    color,
+    locale,
+    platform,
+    t,
+    showFullEmail: viewport.showFullEmail === true,
+  };
   const drawer = renderDrawer(ctx);
   const footer = renderFooter(ctx);
   const { rows } = viewport;

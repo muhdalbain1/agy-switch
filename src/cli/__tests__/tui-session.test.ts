@@ -22,7 +22,7 @@ interface Session {
   readonly signIn: (name: string) => Promise<void>;
   readonly resize: (columns: number, rows: number) => string;
   readonly deleteBackup: (id: string) => Promise<boolean>;
-  readonly start: (locale?: CliLocale) => Promise<string>;
+  readonly start: (locale?: CliLocale, env?: NodeJS.ProcessEnv) => Promise<string>;
   readonly press: (key: string) => Promise<string>;
   readonly nextFrame: () => Promise<string>;
   readonly openDesktop: () => void;
@@ -84,8 +84,8 @@ async function withSession(check: (session: Session) => Promise<void>): Promise<
         return frame;
       },
       deleteBackup: (id) => keyring.delete(VAULT_KEYRING_SERVICE, id),
-      async start(locale = 'en') {
-        running = runInteractiveTui(service, { stdin, stdout, color: false, locale });
+      async start(locale = 'en', env: NodeJS.ProcessEnv = {}) {
+        running = runInteractiveTui(service, { stdin, stdout, color: false, locale, env });
         await setImmediate();
         return frame;
       },
@@ -174,13 +174,14 @@ void it('binds the unsaved-session save confirmation to the displayed account', 
     await signIn('alice');
     await start();
     const prompt = await press('\r');
-    assert.match(prompt, /alice@example.com/);
+    assert.match(prompt, /al\*\*\*@example\.com/);
+    assert.doesNotMatch(prompt, /alice@example\.com/);
     assert.doesNotMatch(prompt, /\[d\]/);
     await press('\r');
     assert.equal((await service.getCurrentStatus()).credential?.email, 'work@example.com');
     await signIn('bob');
     assert.match(await press('\r'), /Refreshed Antigravity credential status/);
-    assert.match(await press('\r'), /bob@example.com/);
+    assert.match(await press('\r'), /bo\*\*\*@example\.com/);
     await signIn('carol');
     assert.match(await press('\r'), /Active session changed/);
     assert.equal((await service.getCurrentStatus()).credential?.email, 'carol@example.com');
@@ -190,7 +191,7 @@ void it('binds the unsaved-session save confirmation to the displayed account', 
     );
   }));
 
-void it('masks emails until details open, and Esc closes details before quitting', () =>
+void it('keeps emails masked in details by default, and Esc closes details before quitting', () =>
   withSession(async ({ signIn, service, start, press }) => {
     await signIn('alice');
     await service.saveCurrentAccount({ alias: 'work' });
@@ -199,7 +200,8 @@ void it('masks emails until details open, and Esc closes details before quitting
     assert.doesNotMatch(initial, /alice@example\.com/);
     assert.match(initial, /\[i\] Details/);
     const opened = await press('i');
-    assert.match(opened, /work <alice@example\.com>/);
+    assert.match(opened, /work <al\*\*\*@example\.com>/);
+    assert.doesNotMatch(opened, /alice@example\.com/);
     assert.match(opened, /\[i\/Esc\] Hide/);
     const closed = await press('\u001b');
     assert.doesNotMatch(closed, /alice@example\.com/);
@@ -233,12 +235,12 @@ void it('rejects a different login while entering an alias after detection', () 
     await start();
     await press('a');
     await signIn('work');
-    assert.match(await nextFrame(), /Detected <work@example.com>/);
+    assert.match(await nextFrame(), /Detected <wo\*\*\*@example\.com>/);
     await press('\r');
     assert.equal((await service.listAccounts()).accounts[0]?.alias, 'work');
     await press('a');
     await signIn('alice');
-    assert.match(await nextFrame(), /Detected <alice@example.com>/);
+    assert.match(await nextFrame(), /Detected <al\*\*\*@example\.com>/);
     await signIn('bob');
     assert.match(await press('\r'), /Active session changed/);
     assert.deepEqual(
@@ -297,7 +299,7 @@ void it('offers a usable alias for an email starting with punctuation during gui
     await start();
     await press('a');
     await signIn('_team');
-    assert.match(await nextFrame(), /Detected <_team@example.com>/);
+    assert.match(await nextFrame(), /Detected <_t\*\*\*@example\.com>/);
     await press('\r');
     assert.equal((await service.getCurrentStatus()).matchedAccount?.email, '_team@example.com');
   }));
@@ -329,7 +331,7 @@ void it('saves a first login made outside the TUI without a manual refresh', () 
   withSession(async ({ signIn, service, start, press }) => {
     assert.match(await start(), /\[s\]/);
     await signIn('first');
-    assert.match(await press('s'), /Save <first@example.com>/);
+    assert.match(await press('s'), /Save <fi\*\*\*@example\.com>/);
     await press('\r');
     assert.equal((await service.getCurrentStatus()).matchedAccount?.alias, 'first');
   }));
@@ -352,7 +354,7 @@ void it('keeps the undo target in focus through running-app confirmation', () =>
     await press('s');
     await press('\u001b');
     await press('2');
-    assert.match(await press('\r'), /guest@example.com -> personal/);
+    assert.match(await press('\r'), /gu\*\*\*@example\.com -> personal/);
   }));
 
 void it('distinguishes restoring a backup from keeping a detected login on cancel', () =>
@@ -367,7 +369,7 @@ void it('distinguishes restoring a backup from keeping a detected login on cance
     await press('a');
     await signIn('other');
     const detected = await nextFrame();
-    assert.match(detected, /3\/3.*Detected <other@example.com>/);
+    assert.match(detected, /3\/3.*Detected <ot\*\*\*@example\.com>/);
     assert.match(detected, /Active.*ot\*\*\*@example\.com/);
     assert.doesNotMatch(detected, /Not signed in|›.*first/);
     const cancelled = await press('\u001b');
@@ -390,7 +392,7 @@ void it('shows a complete recovery command for missing backups in Chinese', () =
     assert.match(failed, /agy-switch save/);
     await signIn('work');
     const recovery = await press('s');
-    assert.match(recovery, /保存 <work@example.com>/);
+    assert.match(recovery, /保存 <wo\*\*\*@example\.com>/);
     assert.doesNotMatch(recovery, /找不到/);
   }));
 

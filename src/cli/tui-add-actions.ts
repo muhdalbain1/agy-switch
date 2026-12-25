@@ -5,6 +5,7 @@ import { getCliMessages } from './i18n-cli.ts';
 import type { TuiMessages } from './i18n.ts';
 import { MOTION_TIMING } from './motion.ts';
 import type { ProcessProbeOutcome, TuiSessionContext } from './tui-actions.ts';
+import { formatTuiEmail } from './ui-tokens.ts';
 
 export interface GuidedAddController {
   readonly startGuidedAdd: (opts?: { readonly force?: boolean }) => Promise<void>;
@@ -28,6 +29,8 @@ export function createGuidedAddController(
   let preparingAdd = false;
   let pendingPrepareCancelled = false;
   let prepareAddTask: Promise<void> | null = null;
+
+  const showFullEmail = ctx.showFullEmail === true;
 
   const stopPolling = (): void => {
     if (addPollTimer !== null) {
@@ -93,7 +96,11 @@ export function createGuidedAddController(
       } = ctx.getList();
       if (credential === null || isSameCredential(prepared.previousSummary, credential)) {
         const statusHint =
-          credential === null ? null : t.guidedAddSameAccountHint(credential.email ?? t.currentSessionFallback);
+          credential === null
+            ? null
+            : t.guidedAddSameAccountHint(
+                credential.email !== null ? formatTuiEmail(credential.email, showFullEmail) : t.currentSessionFallback,
+              );
         ctx.setMode({ ...mode, statusHint });
         ctx.draw();
         return;
@@ -103,7 +110,9 @@ export function createGuidedAddController(
         kind: 'input',
         purpose: 'add-alias',
         expectedPayloadFingerprint: credential.payloadFingerprint,
-        title: t.detectedTitle(credential.email ?? t.newAccountFallback),
+        title: t.detectedTitle(
+          credential.email !== null ? formatTuiEmail(credential.email, showFullEmail) : t.newAccountFallback,
+        ),
         prompt: t.promptAlias,
         placeholder: matchedAccount?.alias ?? chooseDefaultAlias(credential, accounts),
         value: '',
@@ -178,7 +187,11 @@ export function createGuidedAddController(
           await restoreLogin(prepared);
           return;
         }
-        const previousLabel = prepared.previousAccount?.alias ?? prepared.previousSummary?.email ?? null;
+        const previousLabel =
+          prepared.previousAccount?.alias ??
+          (prepared.previousSummary?.email !== null && prepared.previousSummary?.email !== undefined
+            ? formatTuiEmail(prepared.previousSummary.email, showFullEmail)
+            : null);
         ctx.setMode({
           kind: 'guided-add',
           previousLabel,

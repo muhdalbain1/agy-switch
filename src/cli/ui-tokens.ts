@@ -205,6 +205,17 @@ export function maskEmail(email: string): string {
   return `${prefix}***${safe.slice(at)}`;
 }
 
+const FULL_EMAIL_OPT_IN_VALUES: ReadonlySet<string> = new Set(['1', 'true', 'yes', 'on']);
+
+export function shouldShowFullEmail(env: NodeJS.ProcessEnv = process.env): boolean {
+  const value = env.AGY_SWITCH_SHOW_FULL_EMAIL;
+  return value !== undefined && FULL_EMAIL_OPT_IN_VALUES.has(value.toLowerCase());
+}
+
+export function formatTuiEmail(email: string, showFullEmail: boolean): string {
+  return showFullEmail ? stripTerminalControlChars(email) : maskEmail(email);
+}
+
 export function formatIdentity(alias: string, email: string | null): string {
   const safeAlias = stripTerminalControlChars(alias);
   if (email === null) return safeAlias;
