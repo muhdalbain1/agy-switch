@@ -241,10 +241,10 @@ void describe('Interactive TUI language switching', () => {
       [],
       { LANG: 'zh_CN.UTF-8', TERM: 'xterm-256color', REDUCED_MOTION: '1' },
       'Active',
-      'Save <alex.work@acme.example>',
+      'Save <al***@acme.example>',
     );
     assert.equal(out.includes('Active'), true);
-    assert.equal(out.includes('Save <alex.work@acme.example>'), true);
+    assert.equal(out.includes('Save <al***@acme.example>'), true);
   });
 
   void it('launches interactive TUI in Chinese when --lang zh is passed', async () => {
@@ -252,10 +252,10 @@ void describe('Interactive TUI language switching', () => {
       ['--lang', 'zh'],
       { TERM: 'xterm-256color', REDUCED_MOTION: '1' },
       '当前  ● work',
-      '保存 <alex.work@acme.example>',
+      '保存 <al***@acme.example>',
     );
     assert.equal(out.includes('当前  ● work'), true);
-    assert.equal(out.includes('保存 <alex.work@acme.example>'), true);
+    assert.equal(out.includes('保存 <al***@acme.example>'), true);
     assert.equal(out.includes('[q] 退出'), true);
   });
 });

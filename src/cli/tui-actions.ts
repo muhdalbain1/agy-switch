@@ -13,12 +13,13 @@ import { formatDiagnostic } from './diagnostics.ts';
 import { formatAppRestartReason, formatServerRestartReason, getTuiMessages } from './i18n.ts';
 import { createGuidedAddController } from './tui-add-actions.ts';
 import type { TuiMode, TuiToast, UnsavedDecision } from './tui-view.ts';
-import { GLYPH, maskEmail } from './ui-tokens.ts';
+import { GLYPH, formatTuiEmail } from './ui-tokens.ts';
 
 export interface TuiSessionContext {
   readonly service: AccountSwitcherService;
   readonly locale?: CliLocale;
   readonly platform?: NodeJS.Platform;
+  readonly showFullEmail?: boolean;
   getList(): ListAccountsResult;
   setRunningProcesses(procs: readonly RunningProcessInfo[]): void;
   getMode(): TuiMode;
@@ -73,6 +74,7 @@ export interface ProcessProbeOutcome {
 export function createTuiActions(ctx: TuiSessionContext): TuiActions {
   const locale = ctx.locale ?? 'en';
   const platform = ctx.platform ?? process.platform;
+  const showFullEmail = ctx.showFullEmail === true;
   const t = getTuiMessages(locale, platform);
   let quotaAbort: AbortController | null = null;
   let quotaGen = 0;
@@ -153,7 +155,8 @@ export function createTuiActions(ctx: TuiSessionContext): TuiActions {
         }
         ctx.setLiveSessionQuota(result.account === null ? result.quota : null);
         const label =
-          result.account?.alias ?? (result.email !== null ? maskEmail(result.email) : t.activeAccountFallback);
+          result.account?.alias ??
+          (result.email !== null ? formatTuiEmail(result.email, showFullEmail) : t.activeAccountFallback);
         ctx.setToast('ok', t.toastUpdatedQuota(label));
       })
       .catch((err: unknown) => {
@@ -350,7 +353,11 @@ export function createTuiActions(ctx: TuiSessionContext): TuiActions {
       kind: 'input',
       purpose: 'save',
       expectedPayloadFingerprint: list.status.credential.payloadFingerprint,
-      title: t.saveTitle(list.status.credential.email ?? t.activeSessionFallback),
+      title: t.saveTitle(
+        list.status.credential.email !== null
+          ? formatTuiEmail(list.status.credential.email, showFullEmail)
+          : t.activeSessionFallback,
+      ),
       prompt: t.promptAlias,
       placeholder,
       value: '',

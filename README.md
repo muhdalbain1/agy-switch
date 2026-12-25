@@ -161,7 +161,7 @@ Run `agy-switch` with no arguments to open the **zero-flicker interactive TUI** 
 
 - **Safe progressive quota visibility**: Automatically reads fresh local `agy-hud` snapshots offline (filtered by session timestamps) and remembers per-account remaining ratios + reset timestamps in `accounts.json` (0 tokens) with automatic offline reset calculation (`100% (reset)`). When official `agy` CLI is installed, press `[g]` in the TUI (non-blocking, cancellable via `Esc`) or run `agy-switch quota` to refresh the **currently active** account via official `agy usage --json` — never background-polls or cycles other accounts, and stays cleanly hidden on Desktop-only setups.
 - **One-keystroke flip-back**: Run `agy-switch -` from any shell (just like `cd -` / `git checkout -`) or press `u` in the TUI to return to the previous saved account, even after reopening the TUI or renaming the account.
-- **Masked by default**. The TUI shows email addresses as `al***@example.com`. Press `i` to show the selected account's full address, and `i` or Esc to hide it. Esc closes details first, then cancels a quota refresh, then quits. `list` and `current` print full addresses.
+- **Masked by default**. The TUI shows email addresses as `al***@example.com` in the active strip, account rows, details, confirmations, and messages. Set `AGY_SWITCH_SHOW_FULL_EMAIL=1` (`true`, `yes`, or `on`, case-insensitive) to show full addresses throughout the TUI. Press `i` to open/collapse details. Esc closes details first, then cancels a quota refresh, then quits. `list` and `current` always print full addresses.
 - **First sign-in**. After signing in through the official agy CLI or Antigravity App, press `s` in the open TUI. Check the suggested alias and press Enter to save. No manual refresh is needed.
 - **Guided sign-in**. Press `a` to back up the current login and clear the active slot. Run `agy login` in another terminal or sign in via the App, then confirm the detected account and alias. Press Esc to cancel. If the slot is empty, the tool tries to restore the previous account. If you already signed in, it keeps that login and tells you whether to save it.
 - **Switch confirmation**. Check the source and destination, for example `personal -> work`. Enter saves an unsaved login before switching. To switch without saving it, run `agy-switch use <alias> --discard-unsaved`. If the App or an idle background `agy server` is running, Enter requests a graceful restart and `s` switches without restarting; busy `agy server` sessions with active turns are never interrupted. Enter on the active account re-reads its status.
@@ -220,6 +220,7 @@ agy-switch use work --restart-server
 
 - `AGY_SWITCH_HOME`: Override metadata directory (default: `~/.gemini/agy-switch`, respects `GEMINI_CLI_HOME`)
 - `AGY_SWITCH_MACOS_KEYCHAIN`: Override macOS target keychain path (useful for isolated testing)
+- `AGY_SWITCH_SHOW_FULL_EMAIL=1`: Show full account emails in the TUI (default masks them; accepts `1`, `true`, `yes`, or `on`, case-insensitive)
 - `NO_COLOR`: Disable ANSI colors
 - `REDUCED_MOTION=1` / `AGY_SWITCH_REDUCED_MOTION=1`: Disable TUI animations and settled highlights
 

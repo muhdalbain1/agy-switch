@@ -161,7 +161,7 @@ npm install -g github:ifelseboyxx/agy-switch
 
 - **渐进增强的安全额度展示**：默认离线，自动读取本机 `agy-hud` 新鲜快照（带防串号时间戳护栏）并将非敏感剩余比例与重置时间记入 `accounts.json`（0 Token），跨过重置窗口离线自动推算为 `100% (reset)`。若本机装有官方 `agy` CLI，面板内按 `[g]`（非阻塞异步、随时可 `Esc` 取消）或执行 `agy-switch quota` 即可通过官方 `agy usage --json` 刷新**当前活跃账号**实时额度；绝不后台轮询或遍历其他账号，纯桌面端环境自动隐藏无噪音。
 - **一键切回上个账号**：在任意终端输入 `agy-switch -`（如同 `cd -` / `git checkout -`），或在面板内按 `u` 切回上一个已保存的账号。重新打开面板或重命名账号后也能切回。
-- **默认打码**。面板中的邮箱显示为 `al***@example.com`。按 `i` 查看选中账号的完整邮箱，再按 `i` 或 Esc 收起。Esc 依次关闭详情、取消额度刷新、退出面板。`list` 和 `current` 命令输出完整邮箱。
+- **默认打码**。面板中的活跃栏、账号列表、详情、确认与提示消息里的邮箱均显示为 `al***@example.com`。设置 `AGY_SWITCH_SHOW_FULL_EMAIL=1`（也支持 `true`、`yes`、`on`，不区分大小写）可在整个 TUI 中显示完整邮箱。按 `i` 展开或收起详情。Esc 依次关闭详情、取消额度刷新、退出面板。`list` 和 `current` 始终输出完整邮箱。
 - **首次保存**。在官方 agy CLI 或 Antigravity App 登录后，回到已打开的面板按 `s`，核对别名后按 Enter 保存，无需手动刷新。
 - **添加账号**。按 `a` 备份当前登录并清空活跃槽，在另一个终端运行 `agy login` 或在 App 登录，再核对检测到的账号和别名。按 Esc 取消时，如果活跃槽仍为空，工具会尝试恢复原账号。如果已登录新账号，工具会保留新登录，并提示是否需要保存。
 - **确认切换**。先核对切换方向，例如 `personal -> work`。如果当前登录尚未保存，按 Enter 会先保存再切换；不保存直接切换请执行 `agy-switch use <别名> --discard-unsaved`。若 App 或空闲的后台 `agy server` 正在运行，按 Enter 会请求优雅重启，按 `s` 则仅切换账号；有活跃轮次的后台服务不会被自动打断。在当前账号上按 Enter 会重新读取登录状态。
@@ -220,6 +220,7 @@ agy-switch use work --restart-server
 
 - `AGY_SWITCH_HOME`：覆盖脱敏索引目录（默认 `~/.gemini/agy-switch`，兼容 `GEMINI_CLI_HOME`）
 - `AGY_SWITCH_MACOS_KEYCHAIN`：覆盖 macOS 目标钥匙串路径（用于隔离测试）
+- `AGY_SWITCH_SHOW_FULL_EMAIL=1`：在 TUI 中显示完整账号邮箱（默认脱敏；支持 `1`、`true`、`yes`、`on`，不区分大小写）
 - `NO_COLOR`：关闭 ANSI 颜色
 - `REDUCED_MOTION=1` / `AGY_SWITCH_REDUCED_MOTION=1`：关闭终端动效与过渡高亮
 

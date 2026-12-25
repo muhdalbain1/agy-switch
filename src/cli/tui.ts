@@ -15,7 +15,7 @@ import { createTuiActions } from './tui-actions.ts';
 import { handleModalKey } from './tui-modal.ts';
 import { getTuiLogoPlacement, layoutTuiFrame } from './tui-view.ts';
 import type { TuiMode, TuiToast, TuiViewState, TuiViewport } from './tui-view.ts';
-import { GLYPH, success } from './ui-tokens.ts';
+import { GLYPH, shouldShowFullEmail, success } from './ui-tokens.ts';
 
 export interface TuiIo {
   readonly stdin: NodeJS.ReadStream;
@@ -28,6 +28,7 @@ export interface TuiIo {
 
 export async function runInteractiveTui(service: AccountSwitcherService, io: TuiIo): Promise<number> {
   const env = io.env ?? process.env;
+  const showFullEmail = shouldShowFullEmail(env);
   const locale = io.locale ?? 'en';
   const platform = io.platform ?? process.platform;
   const t = getTuiMessages(locale, platform);
@@ -119,7 +120,15 @@ export async function runInteractiveTui(service: AccountSwitcherService, io: Tui
     };
     const columns = typeof io.stdout.columns === 'number' && io.stdout.columns > 0 ? io.stdout.columns : 80;
     const rows = typeof io.stdout.rows === 'number' && io.stdout.rows > 0 ? io.stdout.rows : 24;
-    const viewport: TuiViewport = { columns, rows, color: io.color, logoMode, locale, platform };
+    const viewport: TuiViewport = {
+      columns,
+      rows,
+      color: io.color,
+      logoMode,
+      locale,
+      platform,
+      showFullEmail,
+    };
     const frame = layoutTuiFrame(state, viewport);
     interactive = frame.interactive;
     surface.paint(frame.lines, interactive ? getTuiLogoPlacement(viewport) : null);
@@ -205,6 +214,7 @@ export async function runInteractiveTui(service: AccountSwitcherService, io: Tui
     service,
     locale,
     platform,
+    showFullEmail,
     getList: () => list,
     setRunningProcesses: (procs) => {
       runningProcesses = procs;
