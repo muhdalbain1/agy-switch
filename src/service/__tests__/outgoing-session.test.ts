@@ -21,6 +21,7 @@ async function setup(t: TestContext) {
   const service = createAccountSwitcherService({
     keyring,
     switchHome,
+    env: { ...process.env, GEMINI_CLI_HOME: switchHome },
     detectProcesses: () => Promise.resolve(processes),
     readPassiveQuota: () => null,
   });

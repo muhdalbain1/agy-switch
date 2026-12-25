@@ -44,7 +44,8 @@ void describe('CLI integration (in-process + built artifact)', () => {
     const switchHome = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-switch-remove-'));
     try {
       const keyring = createMemoryKeyring();
-      const service = createAccountSwitcherService({ keyring, switchHome, readPassiveQuota: () => null });
+      const env = { ...process.env, GEMINI_CLI_HOME: switchHome };
+      const service = createAccountSwitcherService({ keyring, switchHome, env, readPassiveQuota: () => null });
       for (const [name, alias] of [
         ['alice', 'work'],
         ['bob', 'alice@example.com'],
@@ -104,6 +105,7 @@ void describe('CLI integration (in-process + built artifact)', () => {
       const service = createAccountSwitcherService({
         keyring,
         switchHome,
+        env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
         isOfficialCliAvailable: () => true,
@@ -203,6 +205,7 @@ void describe('CLI integration (in-process + built artifact)', () => {
       const service = createAccountSwitcherService({
         keyring,
         switchHome,
+        env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
         detectProcesses: () =>
           Promise.resolve([{ pid: 777, kind: 'agy-cli', command: '/usr/bin/agy --secret-arg=supersecret' }]),
         readPassiveQuota: () => null,
@@ -252,6 +255,7 @@ void describe('CLI integration (in-process + built artifact)', () => {
       const service = createAccountSwitcherService({
         keyring,
         switchHome,
+        env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });
@@ -323,6 +327,7 @@ void describe('CLI integration (in-process + built artifact)', () => {
       const baseSvc = createAccountSwitcherService({
         keyring,
         switchHome,
+        env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
         isOfficialCliAvailable: () => true,

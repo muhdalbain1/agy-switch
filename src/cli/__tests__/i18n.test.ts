@@ -90,6 +90,7 @@ async function runCliIsolated(
     const service = createAccountSwitcherService({
       keyring,
       switchHome: path.join(tmpRoot, 'home'),
+      env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
       detectProcesses: () => Promise.resolve([]),
       readPassiveQuota: () => null,
       isOfficialCliAvailable: () => false,
@@ -212,6 +213,7 @@ void describe('Interactive TUI language switching', () => {
       const service = createAccountSwitcherService({
         keyring,
         switchHome: path.join(tmpRoot, 'home'),
+        env: { ...process.env, GEMINI_CLI_HOME: tmpRoot },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
         isOfficialCliAvailable: () => false,

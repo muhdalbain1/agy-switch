@@ -25,11 +25,16 @@ Every layer edge is statically verified by `scripts/validate-security.mts` using
 
 ## Host Keyring Contract
 
-Antigravity App 2.0+, Antigravity CLI (`agy`), and modern IDE extensions share one OS keyring slot:
+Antigravity App 2.0+, Antigravity CLI (`agy`), and modern IDE extensions use two OS keyring slots under `service = "gemini"`:
 
-- **macOS**: Keychain generic password `service = "gemini"`, `account = "antigravity"`, payload formatted as `go-keyring-base64:<base64(json)>`. Because official `agy` (`go-keyring`) writes via `/usr/bin/security` with `apple-tool:` partition and empty `ChangeACL`, `agy-switch` deletes before adding via `/usr/bin/security -i` over stdin (no `-U`, no argv secret exposure).
-- **Linux**: FreeDesktop Secret Service via `secret-tool` (`service=gemini`, `username=antigravity`), writing to `--collection=login` over stdin with fallback to the default collection.
-- **Windows**: Windows Credential Manager generic credential `TargetName = "gemini:antigravity"`, `UserName = "antigravity"`, raw UTF-8 JSON bytes accessed via PowerShell `advapi32.dll` P/Invoke over stdin.
+- **Unified**: `account = "antigravity-unified"`, paired with `~/.gemini/antigravity-unified-session` (checked first by `agy-switch`).
+- **Legacy**: `account = "antigravity"`, preserved as fallback when unified is absent.
+
+`agy` selects unified first when the marker exists and legacy first when it is absent, falling back to the other slot if the preferred one is missing. `agy-switch` reads unified first, falls back to legacy, and writes only one active slot while deleting the other slot and aligning the marker so stale credentials cannot be loaded.
+
+- **macOS**: Keychain generic passwords (`service = "gemini"`, accounts as above), payload formatted as `go-keyring-base64:<base64(json)>`. Because official `agy` (`go-keyring`) writes via `/usr/bin/security` with `apple-tool:` partition and empty `ChangeACL`, `agy-switch` deletes before adding via `/usr/bin/security -i` over stdin (no `-U`, no argv secret exposure).
+- **Linux**: FreeDesktop Secret Service via `secret-tool` (`service=gemini`, usernames as above), writing to `--collection=login` over stdin with fallback to the default collection.
+- **Windows**: Windows Credential Manager generic credentials with `TargetName = "gemini:antigravity-unified"` / `"gemini:antigravity"`, matching `UserName`, raw UTF-8 JSON bytes accessed via PowerShell `advapi32.dll` P/Invoke over stdin.
 
 Antigravity CLI 1.6.0+ can also run a shared background `agy server` daemon whose PID is recorded in `~/.gemini/antigravity-cli/daemon/cli-server.json` and which syncs `~/.gemini/antigravity-cli/antigravity-oauth-token` from OS keyring on startup/restart. `agy-switch` classifies `agy server` separately from foreground `agy` CLI invocations, optionally queries `agy server status` for active turn counts when a server is detected, supports graceful idle-only restarts via official `agy server restart` (`--restart-server` and TUI confirmation, skipping fail-closed when active turns are running or unverified), and audits `~/.gemini/antigravity-cli/antigravity-oauth-token` offline in `doctor` without mutating it.
 

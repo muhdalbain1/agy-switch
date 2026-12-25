@@ -3,6 +3,8 @@ export { runCli } from './cli/main.ts';
 export {
   ANTIGRAVITY_KEYRING_ACCOUNT,
   ANTIGRAVITY_KEYRING_SERVICE,
+  ANTIGRAVITY_UNIFIED_KEYRING_ACCOUNT,
+  ANTIGRAVITY_UNIFIED_SESSION_MARKER,
   APP_NAME,
   APP_VERSION,
   VAULT_KEYRING_SERVICE,
@@ -15,6 +17,7 @@ export {
   resolveIndexPath,
   resolveLegacyCliTokenPath,
   resolveSwitchHome,
+  resolveUnifiedSessionMarkerPath,
 } from './core/paths.ts';
 export { fetchActiveQuotaViaOfficialCli, findOfficialAgyBinary, parseOfficialAgyUsageJson } from './quota/agy-usage.ts';
 export { readLatestAgyHudQuota } from './quota/hud-reader.ts';

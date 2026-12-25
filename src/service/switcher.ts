@@ -1,4 +1,4 @@
-import { ANTIGRAVITY_KEYRING_ACCOUNT, ANTIGRAVITY_KEYRING_SERVICE, VAULT_KEYRING_SERVICE } from '../core/constants.ts';
+import { VAULT_KEYRING_SERVICE } from '../core/constants.ts';
 import { findOfficialAgyBinary } from '../core/executable.ts';
 import { withFileLock } from '../core/fs-utils.ts';
 import { normalizeAlias, sanitizeDiagnosticText } from '../core/guards.ts';
@@ -35,7 +35,15 @@ import type {
   SwitchAccountResult,
   SwitcherServiceDeps,
 } from '../types.ts';
-import { AccountError } from './account-error.ts';
+import { AccountError, sessionChanged } from './account-error.ts';
+import {
+  captureActiveSlotSnapshot,
+  clearActiveSlots,
+  readActiveCredential,
+  resolveActiveSessionMarkerPath,
+  selectActiveFromSnapshot,
+  setUnifiedMarker,
+} from './active-session.ts';
 import { createAddFlowHandlers } from './add-flow.ts';
 import {
   assertAliasAvailable,
@@ -66,6 +74,7 @@ import {
 export function createAccountSwitcherService(deps: SwitcherServiceDeps): AccountSwitcherService {
   const env = deps.env ?? process.env;
   const switchHome = deps.switchHome ?? resolveSwitchHome(env);
+  const markerPath = deps.markerPath ?? resolveActiveSessionMarkerPath(env);
   const vaultService = deps.vaultService ?? VAULT_KEYRING_SERVICE;
   const lockPath = resolveLockPath(switchHome);
   const detectProcesses = deps.detectProcesses ?? (() => detectRunningAntigravityProcesses({ env }));
@@ -80,8 +89,7 @@ export function createAccountSwitcherService(deps: SwitcherServiceDeps): Account
     ((opts?: { readonly signal?: AbortSignal }) => fetchActiveQuotaViaOfficialCli({ env, signal: opts?.signal }));
   const checkOfficialCli = deps.isOfficialCliAvailable ?? (() => findOfficialAgyBinary(env) !== null);
 
-  const readActiveSecret = (): Promise<string | null> =>
-    deps.keyring.get(ANTIGRAVITY_KEYRING_SERVICE, ANTIGRAVITY_KEYRING_ACCOUNT);
+  const readActiveSecret = async (): Promise<string | null> => (await readActiveCredential(deps.keyring)).secret;
 
   const saveSecretIntoVaultLocked = async (
     rawSecret: string,
@@ -134,6 +142,7 @@ export function createAccountSwitcherService(deps: SwitcherServiceDeps): Account
     verifyOutgoingSession,
     keyring: deps.keyring,
     switchHome,
+    markerPath,
     vaultService,
     lockPath,
     readActiveSecret,
@@ -320,6 +329,7 @@ export function createAccountSwitcherService(deps: SwitcherServiceDeps): Account
         const { switchedTarget } = await commitSwitchCredentialAndIndex({
           keyring: deps.keyring,
           switchHome,
+          markerPath,
           readActiveSecret,
           index,
           target,
@@ -419,8 +429,12 @@ export function createAccountSwitcherService(deps: SwitcherServiceDeps): Account
 
     async logoutActiveAccount(options: SwitchAccountOptions = {}): Promise<LogoutResult> {
       return withFileLock(lockPath, async () => {
-        const rawActive = await readActiveSecret();
+        const initialSnapshot = await captureActiveSlotSnapshot(deps.keyring, markerPath);
+        const rawActive = selectActiveFromSnapshot(initialSnapshot).secret;
         if (rawActive === null || rawActive.trim().length === 0) {
+          if (initialSnapshot.markerPresent) {
+            setUnifiedMarker(markerPath, false);
+          }
           return { cleared: false, autoSavedAccount: null };
         }
         let index = readAccountIndexSync(switchHome);
@@ -452,16 +466,21 @@ export function createAccountSwitcherService(deps: SwitcherServiceDeps): Account
           autoSavedAccount = synced.account;
         }
         await verifyOutgoingSession(autoSavedAccount ?? status.matchedAccount, rawActive);
+        const previousSnapshot = await captureActiveSlotSnapshot(deps.keyring, markerPath);
+        if (selectActiveFromSnapshot(previousSnapshot).secret !== rawActive) {
+          throw sessionChanged();
+        }
         const preClearIndex = withActiveQuotaFloor(index, nowIso);
         writeAccountIndexSync(switchHome, preClearIndex);
 
-        const cleared = await deps.keyring.delete(ANTIGRAVITY_KEYRING_SERVICE, ANTIGRAVITY_KEYRING_ACCOUNT);
+        const cleared = await clearActiveSlots(deps.keyring, markerPath);
         if (cleared) {
           await persistPostClearFloorOrRestore({
             keyring: deps.keyring,
+            markerPath,
             switchHome,
             index: preClearIndex,
-            rawActive,
+            previousSnapshot,
             preClearIso: nowIso,
             now: options.now,
           });

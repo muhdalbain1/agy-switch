@@ -1,4 +1,4 @@
-import { ANTIGRAVITY_KEYRING_ACCOUNT, ANTIGRAVITY_KEYRING_SERVICE, VAULT_KEYRING_SERVICE } from '../core/constants.ts';
+import { VAULT_KEYRING_SERVICE } from '../core/constants.ts';
 import { findOfficialAgyBinary, partitionPathEntries, resolveTrustedCommand } from '../core/executable.ts';
 import { lstatIfPresentSync, readRegularFileSync } from '../core/fs-utils.ts';
 import { isSupportedNodeVersion, NODE_RANGE_LABEL, sanitizeDiagnosticText } from '../core/guards.ts';
@@ -8,6 +8,13 @@ import { readVaultSecret } from '../keyring/chunked.ts';
 import { detectRunningAntigravityProcesses } from '../process/detector.ts';
 import { findAccountByCredential, readAccountIndexSync } from '../store/account-store.ts';
 import type { DecodedCredentialSummary, DoctorCheck, DoctorDeps, DoctorReport } from '../types.ts';
+import {
+  captureActiveSlotSnapshot,
+  isUsableSlotSecret,
+  resolveActiveSessionMarkerPath,
+  selectActiveFromSnapshot,
+  slotTargetName,
+} from './active-session.ts';
 import {
   assertVaultIdentityMatches,
   formatRunningProcessList,
@@ -115,6 +122,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
   const platform = deps.platform ?? process.platform;
   const nodeVersion = deps.nodeVersion ?? process.versions.node;
   const switchHome = deps.switchHome ?? resolveSwitchHome(env);
+  const markerPath = deps.markerPath ?? resolveActiveSessionMarkerPath(env);
   const vaultService = deps.vaultService ?? VAULT_KEYRING_SERVICE;
   const detectProcesses = deps.detectProcesses ?? (() => detectRunningAntigravityProcesses({ platform, env }));
 
@@ -177,33 +185,50 @@ export async function runDoctor(deps: DoctorDeps): Promise<DoctorReport> {
   let activeState: ActiveKeyringState = { kind: 'unavailable' };
   if (keyringHealth.ok) {
     try {
-      const rawActive = await deps.keyring.get(ANTIGRAVITY_KEYRING_SERVICE, ANTIGRAVITY_KEYRING_ACCOUNT);
-      if (rawActive === null || rawActive.trim().length === 0) {
+      const snapshot = await captureActiveSlotSnapshot(deps.keyring, markerPath);
+      const active = selectActiveFromSnapshot(snapshot);
+      const rawActive = active.secret;
+      if (rawActive === null || active.slot === null) {
         activeState = { kind: 'signed-out' };
         checks.push({
           id: 'active-session',
           severity: 'warn',
-          summary: 'No active Antigravity session in OS keyring (gemini:antigravity)',
+          summary:
+            'No active Antigravity session in OS keyring (checked gemini:antigravity-unified and gemini:antigravity)',
+          ...(snapshot.markerPresent ? { detail: 'Unified session marker exists without a keyring credential.' } : {}),
         });
       } else {
         const decoded = decodeCredentialOffline(rawActive);
         activeState = { kind: 'signed-in', decoded };
         const matched = findAccountByCredential(accounts, decoded);
         const label = decoded.email ?? `fp:${decoded.tokenFingerprint.slice(0, 8)}`;
+        const activeSlotName = slotTargetName(active.slot);
+        const otherSlotName = slotTargetName(active.slot === 'unified' ? 'legacy' : 'unified');
+        const otherSlotPresent =
+          active.slot === 'unified' ? isUsableSlotSecret(snapshot.legacy) : isUsableSlotSecret(snapshot.unified);
+        const details: string[] = [`Active keyring slot: ${activeSlotName}.`];
+        if (otherSlotPresent) {
+          details.push(
+            `Duplicate credential also present in ${otherSlotName}; the next switch or logout removes the inactive slot.`,
+          );
+        }
         if (matched === null) {
           checks.push({
             id: 'active-session',
             severity: 'warn',
             summary: `Active session (${label}) is not yet saved in vault`,
-            detail: 'Run "agy-switch save" to archive it safely.',
+            detail: `${details.join(' ')} Run "agy-switch save" to archive it safely.`,
           });
         } else {
           const drifted = matched.payloadFingerprint !== decoded.payloadFingerprint;
+          if (drifted) {
+            details.push('Active token has refreshed since last save; will auto-sync on next switch.');
+          }
           checks.push({
             id: 'active-session',
             severity: 'ok',
             summary: `Active session matched saved account "${matched.alias}" (${label})`,
-            detail: drifted ? 'Active token has refreshed since last save; will auto-sync on next switch.' : undefined,
+            detail: details.join(' '),
           });
         }
       }

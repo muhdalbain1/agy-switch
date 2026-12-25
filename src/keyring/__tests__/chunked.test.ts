@@ -45,12 +45,16 @@ void it('uses one PowerShell cleanup command for all obsolete and sparse chunks'
     runCommand: (_command, _args, options) => {
       const script = options?.stdin ?? '';
       calls.push(script);
-      return Promise.resolve({ code: 0, stdout: script.includes('::CredRead(') ? 'NOT_FOUND' : 'OK', stderr: '' });
+      return Promise.resolve({
+        code: 0,
+        stdout: script.includes('::CredReadWithError(') ? 'NOT_FOUND' : 'OK',
+        stderr: '',
+      });
     },
   });
   await writeVaultSecret(backend, VAULT, PROFILE, ORIGINAL);
   assert.equal(calls.length, 5);
-  const cleanup = calls.filter((script) => script.includes('::CredDelete('));
+  const cleanup = calls.filter((script) => script.includes('::CredDeleteWithError('));
   assert.equal(cleanup.length, 1);
   const script = cleanup[0] ?? '';
   for (const suffix of ['#g.0.2', '#g.1.31', '#chunk.31']) {

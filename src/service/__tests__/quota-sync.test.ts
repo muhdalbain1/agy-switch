@@ -49,6 +49,7 @@ void describe('AccountSwitcherService quota sync guards', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: (minUpdatedAtMs) => {
           const ts = Date.parse(passiveSnapshot.capturedAt);
@@ -87,6 +88,7 @@ void describe('AccountSwitcherService quota sync guards', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: (minUpdatedAtMs) => {
           const ts = Date.parse(passiveSnap.capturedAt);
@@ -118,6 +120,7 @@ void describe('AccountSwitcherService quota sync guards', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([{ pid: 1234, kind: 'agy-cli', command: 'agy' }]),
         readPassiveQuota: (minUpdatedAtMs) => {
           const ts = Date.parse(passiveSnap.capturedAt);
@@ -160,6 +163,7 @@ void describe('AccountSwitcherService quota sync guards', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
         fetchOfficialUsage: async () => {
@@ -207,6 +211,7 @@ void describe('AccountSwitcherService quota sync guards', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
         fetchOfficialUsage: async () => {
@@ -267,6 +272,7 @@ void describe('AccountSwitcherService quota sync guards', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
         fetchOfficialUsage: () =>
@@ -309,6 +315,7 @@ void describe('AccountSwitcherService quota sync guards', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => {
           if (passiveMode === 'off') return null;

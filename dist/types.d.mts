@@ -53,6 +53,16 @@ export interface KeyringHealth {
 	readonly backend: string;
 	readonly detail: string;
 }
+export type AntigravityKeyringSlot = "unified" | "legacy";
+export interface ActiveSlotSnapshot {
+	readonly unified: string | null;
+	readonly legacy: string | null;
+	readonly markerPresent: boolean;
+}
+export interface ActiveCredentialRead {
+	readonly secret: string | null;
+	readonly slot: AntigravityKeyringSlot | null;
+}
 export interface KeyringBackend {
 	readonly platform: string;
 	get(service: string, account: string): Promise<string | null>;
@@ -215,6 +225,7 @@ export interface RestartServerOptions {
 export interface SwitcherServiceDeps {
 	readonly keyring: KeyringBackend;
 	readonly switchHome?: string;
+	readonly markerPath?: string;
 	readonly vaultService?: string;
 	readonly env?: NodeJS.ProcessEnv;
 	readonly detectProcesses?: () => Promise<readonly RunningProcessInfo[]>;
@@ -267,6 +278,7 @@ export interface PreparedAddSession {
 	readonly previousSummary: DecodedCredentialSummary | null;
 	readonly previousAccount: AccountRecord | null;
 	readonly autoSavedAccount?: AccountRecord | null;
+	readonly previousSlotSnapshot?: ActiveSlotSnapshot;
 }
 export interface AccountSwitcherService {
 	readonly switchHome: string;
@@ -288,6 +300,7 @@ export interface AccountSwitcherService {
 export interface DoctorDeps {
 	readonly keyring: KeyringBackend;
 	readonly switchHome?: string;
+	readonly markerPath?: string;
 	readonly vaultService?: string;
 	readonly env?: NodeJS.ProcessEnv;
 	readonly platform?: NodeJS.Platform;

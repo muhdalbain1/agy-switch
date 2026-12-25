@@ -4,6 +4,8 @@ import type { KeyringBackend, KeyringHealth, WindowsKeyringOptions } from '../ty
 
 const POWERSHELL_BIN = 'powershell.exe';
 const SAFE_WIN_NAME_RE = /^[A-Za-z0-9._:@+#/-]+$/;
+const HEALTH_PROBE_TARGET = 'agy-switch-health-probe';
+const HEALTH_PROBE_NOT_FOUND = 'HEALTH_PROBE_NOT_FOUND';
 
 const WIN_CRED_CSHARP = `
 using System;
@@ -27,13 +29,43 @@ public static class AgySwitchCredInterop {
   }
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-  public static extern bool CredRead(string target, uint type, uint flags, out IntPtr credentialPtr);
+  [return: MarshalAs(UnmanagedType.Bool)]
+  private static extern bool CredRead(string target, uint type, uint flags, out IntPtr credentialPtr);
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-  public static extern bool CredWrite(ref CREDENTIAL credential, uint flags);
+  [return: MarshalAs(UnmanagedType.Bool)]
+  private static extern bool CredWrite(ref CREDENTIAL credential, uint flags);
 
   [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-  public static extern bool CredDelete(string target, uint type, uint flags);
+  [return: MarshalAs(UnmanagedType.Bool)]
+  private static extern bool CredDelete(string target, uint type, uint flags);
+
+  public static bool CredReadWithError(
+    string target,
+    uint type,
+    uint flags,
+    out IntPtr credentialPtr,
+    out int error
+  ) {
+    bool ok = CredRead(target, type, flags, out credentialPtr);
+    int lastError = Marshal.GetLastWin32Error();
+    error = ok ? 0 : lastError;
+    return ok;
+  }
+
+  public static bool CredWriteWithError(ref CREDENTIAL credential, uint flags, out int error) {
+    bool ok = CredWrite(ref credential, flags);
+    int lastError = Marshal.GetLastWin32Error();
+    error = ok ? 0 : lastError;
+    return ok;
+  }
+
+  public static bool CredDeleteWithError(string target, uint type, uint flags, out int error) {
+    bool ok = CredDelete(target, type, flags);
+    int lastError = Marshal.GetLastWin32Error();
+    error = ok ? 0 : lastError;
+    return ok;
+  }
 
   [DllImport("advapi32.dll", SetLastError = false)]
   public static extern void CredFree(IntPtr buffer);
@@ -48,12 +80,17 @@ function buildTargetName(service: string, account: string): string {
 }
 
 function wrapPowerShell(body: string): string {
-  return [
+  const script = [
     "$ErrorActionPreference = 'Stop'",
     `$def = @'\n${WIN_CRED_CSHARP}\n'@`,
+    '',
     "if (-not ([System.Management.Automation.PSTypeName]'AgySwitchCredInterop').Type) { Add-Type -TypeDefinition $def }",
-    body,
+    '',
+    body.trim(),
   ].join('\n');
+  // Windows PowerShell 5.1 `-Command -` reads stdin like an interactive prompt:
+  // a multi-line statement is only submitted after a trailing empty line.
+  return `${script}\n\n`;
 }
 
 export function createWindowsKeyring(options: WindowsKeyringOptions = {}): KeyringBackend {
@@ -69,7 +106,12 @@ export function createWindowsKeyring(options: WindowsKeyringOptions = {}): Keyri
       const target = buildTargetName(service, account);
       const script = wrapPowerShell(`
 $ptr = [IntPtr]::Zero
-if ([AgySwitchCredInterop]::CredRead('${target}', 1, 0, [ref]$ptr) -and $ptr -ne [IntPtr]::Zero) {
+$err = 0
+$ok = [AgySwitchCredInterop]::CredReadWithError('${target}', 1, 0, [ref]$ptr, [ref]$err)
+if ($ok) {
+  if ($ptr -eq [IntPtr]::Zero) {
+    throw 'CredRead returned a null credential pointer.'
+  }
   try {
     $cred = [System.Runtime.InteropServices.Marshal]::PtrToStructure($ptr, [type][AgySwitchCredInterop+CREDENTIAL])
     $bytes = New-Object byte[] $cred.CredentialBlobSize
@@ -81,7 +123,6 @@ if ([AgySwitchCredInterop]::CredRead('${target}', 1, 0, [ref]$ptr) -and $ptr -ne
     [AgySwitchCredInterop]::CredFree($ptr)
   }
 } else {
-  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
   if ($err -eq 1168) {
     Write-Output 'NOT_FOUND'
   } else {
@@ -108,6 +149,8 @@ if ([AgySwitchCredInterop]::CredRead('${target}', 1, 0, [ref]$ptr) -and $ptr -ne
       const script = wrapPowerShell(`
 $bytes = [Convert]::FromBase64String('${payloadB64}')
 $blobPtr = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length)
+$ok = $false
+$err = 0
 try {
   [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $blobPtr, $bytes.Length)
   $cred = New-Object AgySwitchCredInterop+CREDENTIAL
@@ -117,13 +160,14 @@ try {
   $cred.CredentialBlobSize = [uint32]$bytes.Length
   $cred.CredentialBlob = $blobPtr
   $cred.Persist = 2
-  $ok = [AgySwitchCredInterop]::CredWrite([ref]$cred, 0)
-  if (-not $ok) {
-    throw ('CredWrite failed with Win32 error ' + [System.Runtime.InteropServices.Marshal]::GetLastWin32Error())
-  }
-  Write-Output 'OK'
+  $ok = [AgySwitchCredInterop]::CredWriteWithError([ref]$cred, 0, [ref]$err)
 } finally {
   [System.Runtime.InteropServices.Marshal]::FreeHGlobal($blobPtr)
+}
+if ($ok) {
+  Write-Output 'OK'
+} else {
+  throw ('CredWrite failed with Win32 error ' + $err)
 }
 `);
       const res = await execPs(script);
@@ -137,11 +181,16 @@ try {
     async delete(service: string, account: string): Promise<boolean> {
       const target = buildTargetName(service, account);
       const script = wrapPowerShell(`
-if ([AgySwitchCredInterop]::CredDelete('${target}', 1, 0)) {
+$err = 0
+$ok = [AgySwitchCredInterop]::CredDeleteWithError('${target}', 1, 0, [ref]$err)
+if ($ok) {
   Write-Output 'DELETED'
 } else {
-  $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
-  if ($err -eq 1168) { Write-Output 'NOT_FOUND' } else { throw ('CredDelete failed with Win32 error ' + $err) }
+  if ($err -eq 1168) {
+    Write-Output 'NOT_FOUND'
+  } else {
+    throw ('CredDelete failed with Win32 error ' + $err)
+  }
 }
 `);
       const res = await execPs(script);
@@ -157,12 +206,13 @@ if ([AgySwitchCredInterop]::CredDelete('${target}', 1, 0)) {
       const targets = accounts.map((account) => `'${buildTargetName(service, account)}'`).join(',\n');
       const script = wrapPowerShell(`
 $failed = $null
+$err = 0
 foreach ($target in @(
 ${targets}
 )) {
-  if (-not [AgySwitchCredInterop]::CredDelete($target, 1, 0)) {
-    $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
-    if ($err -ne 1168) { $failed = $err }
+  $ok = [AgySwitchCredInterop]::CredDeleteWithError($target, 1, 0, [ref]$err)
+  if (-not $ok -and $err -ne 1168) {
+    $failed = $err
   }
 }
 
@@ -178,24 +228,55 @@ if ($null -eq $failed) { Write-Output 'OK' } else { Write-Output "ERROR:$failed"
 
     async checkHealth(): Promise<KeyringHealth> {
       try {
-        const res = await runCommand(POWERSHELL_BIN, ['-NoProfile', '-NonInteractive', '-Command', 'Write-Output OK']);
-        if (res.code === 0 && res.stdout.includes('OK')) {
+        const script = wrapPowerShell(`
+$ptr = [IntPtr]::Zero
+$err = 0
+$ok = [AgySwitchCredInterop]::CredReadWithError('${HEALTH_PROBE_TARGET}', 1, 0, [ref]$ptr, [ref]$err)
+if ($ok) {
+  if ($ptr -ne [IntPtr]::Zero) {
+    [AgySwitchCredInterop]::CredFree($ptr)
+  }
+  Write-Output 'HEALTH_PROBE_UNEXPECTED_FOUND'
+} else {
+  if ($err -eq 1168) {
+    Write-Output '${HEALTH_PROBE_NOT_FOUND}'
+  } else {
+    throw ('CredRead health probe failed with Win32 error ' + $err)
+  }
+}
+`);
+        const res = await execPs(script);
+        if (res.code !== 0) {
           return {
-            ok: true,
+            ok: false,
             backend: 'Windows Credential Manager (advapi32.dll)',
-            detail: 'PowerShell P/Invoke backend is available.',
+            detail: `Windows Credential Manager health probe failed (exit ${res.code}).`,
+          };
+        }
+        if (res.stdout.trim() !== HEALTH_PROBE_NOT_FOUND) {
+          return {
+            ok: false,
+            backend: 'Windows Credential Manager (advapi32.dll)',
+            detail: 'Unexpected response from Windows Credential Manager health probe.',
+          };
+        }
+        if (res.stderr.trim().length > 0) {
+          return {
+            ok: false,
+            backend: 'Windows Credential Manager (advapi32.dll)',
+            detail: 'Windows Credential Manager health probe wrote unexpected stderr output.',
           };
         }
         return {
-          ok: false,
+          ok: true,
           backend: 'Windows Credential Manager (advapi32.dll)',
-          detail: sanitizeDiagnosticText(res.stderr, `PowerShell exited with code ${res.code}.`),
+          detail: 'PowerShell P/Invoke interop and Windows Credential Manager probe succeeded.',
         };
-      } catch (err: unknown) {
+      } catch {
         return {
           ok: false,
           backend: 'Windows Credential Manager (advapi32.dll)',
-          detail: sanitizeDiagnosticText(err instanceof Error ? err.message : String(err), 'PowerShell check failed.'),
+          detail: 'Windows Credential Manager health probe failed.',
         };
       }
     },

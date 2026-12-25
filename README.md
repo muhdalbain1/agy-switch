@@ -83,7 +83,7 @@ pnpm validate
 
 Every channel trusts the maintainer's GitHub account. Homebrew pins the release SHA-256 in its formula. The install scripts check the release asset against `SHA256SUMS.txt`, which is published next to it, so the check catches a corrupted download but not a compromised account. npm releases carry a provenance attestation from the release workflow. The `curl ... | sh` one-liner downloads the installer script itself from `main`. `--from-main` skips checksum verification. To pin a version, pass `--version vX.Y.Z` to `install.sh` or `-Version vX.Y.Z` to `install.ps1`.
 
-Requires **Node.js `^22.20.0 || >=24.0.0`** on macOS, Linux, or Windows, and Google Antigravity unified auth (`agy` CLI, Antigravity App 2.0+, or modern IDE extensions using OS keyring `service: "gemini"`, `account: "antigravity"`). Linux requires `secret-tool` (`libsecret-tools` on Debian/Ubuntu, `libsecret` on Fedora/Arch).
+Requires **Node.js `^22.20.0 || >=24.0.0`** on macOS, Linux, or Windows, and Google Antigravity unified auth (`agy` CLI, Antigravity App 2.0+, or modern IDE extensions using OS keyring `service: "gemini"`, `account: "antigravity-unified"` with fallback to legacy `account: "antigravity"`). Linux requires `secret-tool` (`libsecret-tools` on Debian/Ubuntu, `libsecret` on Fedora/Arch).
 
 ### 1. Homebrew (Recommended on macOS / Linux)
 
@@ -198,7 +198,7 @@ agy-switch use work --restart-server
 | `agy-switch quota [--json]` | `usage` | Refresh active account's live quota via official `agy usage --json` (falls back to local cache) |
 | `agy-switch rename <target> <new>` | `mv` | Rename an account alias without touching credentials |
 | `agy-switch remove <target>` | `rm`, `delete` | Delete an account from OS keyring vault (confirms on TTY; keeps active login intact) |
-| `agy-switch logout` | — | Clear active `gemini:antigravity` session from OS keyring |
+| `agy-switch logout` | — | Clear active unified/legacy `gemini` session slot and unified marker from OS keyring |
 | `agy-switch doctor [--json]` | — | Read-only audit of Node runtime, OS keyring health, vault parity, running processes (including `agy server`), and plaintext token files |
 
 <details>

@@ -17,6 +17,7 @@ void it('keeps the original use target while confirming an unsaved login', async
   const keyring = createMemoryKeyring();
   const service = createAccountSwitcherService({
     switchHome,
+    env: { ...process.env, GEMINI_CLI_HOME: switchHome },
     keyring,
     detectProcesses: () => Promise.resolve([]),
     readPassiveQuota: () => null,
@@ -46,6 +47,7 @@ void it('explains a skipped desktop restart in Chinese without hiding running CL
   const keyring = createMemoryKeyring();
   const service = createAccountSwitcherService({
     switchHome,
+    env: { ...process.env, GEMINI_CLI_HOME: switchHome },
     keyring,
     detectProcesses: () => Promise.resolve([{ pid: 123, kind: 'agy-cli', command: 'agy' }]),
     readPassiveQuota: () => null,
@@ -75,6 +77,7 @@ void it('surfaces agy-server activeTurns in use --json and bilingual CLI warning
   const keyring = createMemoryKeyring();
   const service = createAccountSwitcherService({
     switchHome,
+    env: { ...process.env, GEMINI_CLI_HOME: switchHome },
     keyring,
     detectProcesses: () =>
       Promise.resolve([
@@ -155,6 +158,7 @@ void it('handles --restart-server in CLI output for idle restart and active-turn
   let forceFail = false;
   const service = createAccountSwitcherService({
     switchHome,
+    env: { ...process.env, GEMINI_CLI_HOME: switchHome },
     keyring,
     detectProcesses: () => Promise.resolve(running),
     restartAgyServer: (procs) => {

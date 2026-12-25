@@ -39,6 +39,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
       });
 
@@ -68,6 +69,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
       });
 
@@ -99,6 +101,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
       });
 
@@ -129,6 +132,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
       });
       await keyring.set(ANTIGRAVITY_KEYRING_SERVICE, ANTIGRAVITY_KEYRING_ACCOUNT, blobSaved);
@@ -154,6 +158,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve(running),
       });
 
@@ -196,6 +201,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve(running),
         restartDesktopApp: () => {
           restartCalled = true;
@@ -234,6 +240,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve(running),
         restartAgyServer: () => {
           calls += 1;
@@ -283,6 +290,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
       });
 
@@ -314,6 +322,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
       });
 
@@ -337,6 +346,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
       });
 
@@ -358,6 +368,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
       });
       await keyring.set(
@@ -379,6 +390,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
       });
 
@@ -415,6 +427,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
       });
       await keyring.set(
@@ -439,6 +452,7 @@ void describe('AccountSwitcherService', () => {
       const svc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
       });
 

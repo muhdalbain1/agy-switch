@@ -34,6 +34,7 @@ function setupCancellation(t: TestContext) {
   const service = createAccountSwitcherService({
     keyring,
     switchHome: home,
+    env: { ...process.env, GEMINI_CLI_HOME: home },
     detectProcesses: () => Promise.resolve([]),
     readPassiveQuota: () => null,
   });
@@ -132,6 +133,7 @@ void describe('CLI prompts and guided add cancellation', () => {
       const baseSvc = createAccountSwitcherService({
         keyring,
         switchHome: home,
+        env: { ...process.env, GEMINI_CLI_HOME: home },
         detectProcesses: () => Promise.resolve([]),
         readPassiveQuota: () => null,
       });

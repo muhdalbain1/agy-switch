@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 
-import { APP_NAME } from './constants.ts';
+import { ANTIGRAVITY_UNIFIED_SESSION_MARKER, APP_NAME } from './constants.ts';
 import { nonEmptyStr } from './guards.ts';
 
 export function resolveHomeDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -34,6 +34,10 @@ export function resolveIndexPath(switchHome: string): string {
 
 export function resolveLockPath(switchHome: string): string {
   return path.join(switchHome, '.lock');
+}
+
+export function resolveUnifiedSessionMarkerPath(env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(resolveGeminiRoot(env), ANTIGRAVITY_UNIFIED_SESSION_MARKER);
 }
 
 export function resolveLegacyCliTokenPath(env: NodeJS.ProcessEnv = process.env): string {
